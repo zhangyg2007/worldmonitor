@@ -1,4 +1,5 @@
 import { enqueueSentryCall } from '@/bootstrap/sentry-defer';
+import { isLocalAdminMode, LOCAL_ADMIN_USER } from './local-admin';
 import {
   getCurrentClerkUser,
   isClerkAuthEnabled,
@@ -24,6 +25,13 @@ export interface AuthSession {
 let _currentSession: AuthSession = { user: null, isPending: true };
 
 function snapshotSession(): AuthSession {
+  // Local operation: no account system, so the session is a settled admin.
+  // See services/local-admin.ts — this unlocks export / API keys / premium
+  // surfaces that would otherwise dead-end on a Sign In that cannot succeed.
+  if (isLocalAdminMode()) {
+    return { user: LOCAL_ADMIN_USER, isPending: false };
+  }
+
   const cu = getCurrentClerkUser();
   if (!cu) {
     enqueueSentryCall((s) => s.setUser(null));
@@ -88,5 +96,13 @@ export function subscribeAuthState(callback: (state: AuthSession) => void): () =
  * Synchronous snapshot of current auth state.
  */
 export function getAuthState(): AuthSession {
+  // Local operation: return the settled admin session regardless of init
+  // order. Gates read this synchronously during the first render, before
+  // initAuthState() runs, so deferring to _currentSession would leave them
+  // seeing the pre-init { user: null, isPending: true } and show a sign-in
+  // wall that can never succeed.
+  if (isLocalAdminMode()) {
+    return { user: LOCAL_ADMIN_USER, isPending: false };
+  }
   return _currentSession;
 }

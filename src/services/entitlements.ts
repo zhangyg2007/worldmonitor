@@ -15,6 +15,7 @@ import {
 } from './convex-client';
 import { getCurrentClerkUser } from './clerk';
 import { hasAccountEmbedAccess } from '../../shared/embed-access';
+import { isLocalAdminMode } from './local-admin';
 
 export interface EntitlementState {
   planKey: string;
@@ -284,6 +285,10 @@ export function getEntitlementState(): EntitlementState | null {
  * Check whether a specific feature flag is truthy in the current entitlement state.
  */
 export function hasFeature(flag: keyof EntitlementState['features']): boolean {
+  // Local operation: the operator owns the install, so every feature flag is
+  // granted. Without this the API Keys page and other entitlement-gated
+  // surfaces show "Upgrade" on a deployment that has no billing at all.
+  if (isLocalAdminMode()) return true;
   if (currentState === null) return false;
   return Boolean(currentState.features[flag]);
 }
@@ -300,6 +305,8 @@ export function hasEmbedAccessForAccount(role: 'free' | 'pro' | undefined): bool
  * Check whether the user's tier meets or exceeds the given minimum.
  */
 export function hasTier(minTier: number): boolean {
+  // Local operation: the operator owns the install and every tier applies.
+  if (isLocalAdminMode()) return true;
   if (currentState === null) return false;
   return currentState.features.tier >= minTier;
 }
@@ -325,6 +332,8 @@ export function isEntitlementActive(
  * Returns true if entitlement data exists, plan is not free, and hasn't expired.
  */
 export function isEntitled(): boolean {
+  // Local operation: settled and entitled — see services/local-admin.ts.
+  if (isLocalAdminMode()) return true;
   return isEntitlementActive(currentState, Date.now());
 }
 
