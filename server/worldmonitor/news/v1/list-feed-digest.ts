@@ -87,6 +87,26 @@ import stocksData from '../../../../shared/stocks.json';
 import { buildClassifyCacheKey } from '../../intelligence/v1/_shared';
 import { getSourceTier, hasSourceTier } from '../../../_shared/source-tiers';
 import {
+  feedPublisherHost,
+  isPublisherLink,
+  linkHostname,
+} from '../../../../shared/publisher-link-gate.js';
+
+// #9093 trust surface: the corroboration-label change log.
+import {
+  STORY_LABEL_FIELD,
+  countLabels,
+  encodeStoryLabel,
+  keepUnrecordedLabels,
+  labelChangeFor,
+  labelCountsCommand,
+  recordLabelChanges,
+  storyLabel,
+  type LabelChange,
+  type LabelCounts,
+  type StoryLabel,
+} from '../../../_shared/label-history';
+import {
   getSourcePropagandaRisk,
   hasReviewedPropagandaRisk,
 } from '../../../../shared/source-provenance';
@@ -109,6 +129,7 @@ import {
   PUBLISHER_FAMILIES,
   publisherFamilyFor,
   publisherFamilyForItem,
+  PUBLISHER_FAMILY_DOMAIN_TABLE,
 } from '../../../../shared/publisher-families.js';
 
 const RSS_ACCEPT = 'application/rss+xml, application/xml, text/xml, */*';
@@ -1519,6 +1540,8 @@ interface StoryTrack {
   lastSeen: number;
   mentionCount: number;
   sourceCount: number;
+  /** Last recorded corroboration label (#9093), `state|publishers`; absent on rows from before it. */
+  label?: string;
 }
 
 /**
@@ -1571,12 +1594,155 @@ function derivePhase(track: StoryTrack, nowMs: number = Date.now()): ProtoStoryP
 }
 
 /**
+ * #8398: log-safe host of a rejected link. Never logs the full URL — a
+ * hostile link may carry a phishing path/query worth no free print.
+ */
+function linkHostnameForLog(link: string): string {
+  return linkHostname(link) || 'unparseable';
+}
+
+/**
+ * #8398: expected publisher hosts for a parsed feed item's link.
+ *
+ * A story link must resolve to the publisher the item claims. The expected
+ * set is unioned from server-known signals so one missing registry cannot wedge
+ * a whole publisher:
+ *   1. the configured feed URL's own host (`feedPublisherHost`);
+ *   2. the curated family table via `PUBLISHER_FAMILY_DOMAIN_TABLE`;
+ *   3. the trusted-aggregator origin publisher (only when the parser marked
+ *      this feed trusted) — a wire syndicated through Google News is still
+ *      the wire's article, not the aggregator's;
+ *   4. the feed's catalog `linkHosts`.
+ *
+ * The RSS `<source>` element on an UNTRUSTED feed is upstream text and never
+ * enters the set: a hostile feed cannot self-attest an arbitrary publisher
+ * domain. Returns an empty array when no server-known signal exists —
+ * `isPublisherLink` then fails closed and the item's link is dropped.
+ */
+function expectedPublisherHostsForItem(
+  item: Pick<ParsedItem, 'source' | 'originPublisher' | 'originPublisherTrusted'>,
+  feed: Pick<ServerFeed, 'url' | 'linkHosts'>,
+): string[] {
+  const hosts = new Set<string>();
+  const feedHost = feedPublisherHost(feed?.url);
+  if (feedHost) hosts.add(feedHost);
+  for (const host of feed?.linkHosts ?? []) hosts.add(host);
+  const sourceFamily = publisherFamilyFor(item?.source ?? '');
+  const familyDomains = PUBLISHER_FAMILY_DOMAIN_TABLE[sourceFamily];
+  if (Array.isArray(familyDomains)) for (const domain of familyDomains) hosts.add(domain);
+  // Trusted-aggregator origin: map the origin NAME to its family the same
+  // way corroboration does, then add that family's domains.
+  if (item?.originPublisherTrusted === true) {
+    const originFamily = publisherFamilyFor(item?.originPublisher ?? '');
+    const originDomains = PUBLISHER_FAMILY_DOMAIN_TABLE[originFamily];
+    if (Array.isArray(originDomains)) for (const domain of originDomains) hosts.add(domain);
+  }
+  return [...hosts];
+}
+
+// Persistence no longer has the feed object. Recover its host from the
+// server-owned registry, never from upstream item metadata. Built once so each
+// story lookup stays independent of the number of configured feeds.
+const registeredFeedHostsBySource = new Map<string, Set<string>>();
+for (const categories of Object.values(VARIANT_FEEDS)) {
+  for (const feeds of Object.values(categories)) {
+    for (const feed of feeds) {
+      const host = feedPublisherHost(feed.url);
+      if (!host) continue;
+      const hosts = registeredFeedHostsBySource.get(feed.name) ?? new Set<string>();
+      hosts.add(host);
+      for (const linkHost of feed.linkHosts ?? []) hosts.add(linkHost);
+      registeredFeedHostsBySource.set(feed.name, hosts);
+    }
+  }
+}
+
+/**
+ * #8398: ingest-side publisher-link gate.
+ *
+ * Defense in depth behind the parse-time gate in `parseRssXml`: that gate
+ * covers items parsed from a feed, but `buildStoryTrackHsetFields` is also
+ * reachable with reconstructed items (tests, backfills, residue replays).
+ * Persisting happens here, so the check happens here too — a stored hostile
+ * link is harder to contain than a rejected one, and the relay fans stored
+ * rows out to every matching user.
+ *
+ * Recheck against the configured feed hosts, curated family domains, and
+ * trusted-aggregator origin publisher. Unknown sources without a curated
+ * publisher still fail closed. Item-supplied feed URLs cannot extend the
+ * expected host set.
+ */
+function storyTrackLinkForPersist(
+  item: Pick<ParsedItem, 'link' | 'source' | 'originPublisher' | 'originPublisherTrusted'>,
+): string {
+  const link = typeof item.link === 'string' ? item.link : '';
+  if (!link) return '';
+  const hosts = new Set(expectedPublisherHostsForItem(item, { url: '' }));
+  for (const host of registeredFeedHostsBySource.get(item.source) ?? []) hosts.add(host);
+  if (isPublisherLink(link, hosts)) return link;
+  console.warn(
+    `[digest] publisher-link-gate persist-blank source="${item?.source ?? ''}" ` +
+      `host="${linkHostnameForLog(link)}"`,
+  );
+  return '';
+}
+
+/** Group parsed items by their story title hash. */
+function groupByTitleHash(items: readonly ParsedItem[]): Map<string, ParsedItem[]> {
+  const byHash = new Map<string, ParsedItem[]>();
+  for (const item of items) {
+    const hash = item.titleHash;
+    if (!hash) continue;
+    const members = byHash.get(hash);
+    if (members) members.push(item);
+    else byHash.set(hash, [item]);
+  }
+  return byHash;
+}
+
+/**
+ * #9093: compute each served story's corroboration label and the changes
+ * against the label last recorded for it.
+ */
+function storyLabelChanges(
+  served: readonly ParsedItem[],
+  servable: readonly ParsedItem[],
+  tracks: ReadonlyMap<string, StoryTrack>,
+  now: number,
+  unread: ReadonlySet<string> = new Set(),
+): { labelByHash: Map<string, string>; labelChanges: LabelChange[]; labelCounts: LabelCounts } {
+  const clusterByHash = groupByTitleHash(servable);
+  const labelByHash = new Map<string, string>();
+  const labelChanges: LabelChange[] = [];
+  const states: StoryLabel['state'][] = [];
+  for (const [hash, members] of groupByTitleHash(served)) {
+    const label = storyLabel(clusterByHash.get(hash) ?? members);
+    // Counts describe today's labels, whether or not the track row was read.
+    states.push(label.state);
+    // An unread track row is unknown, not new: leave its label untouched so
+    // the next cycle compares against the real previous label.
+    if (unread.has(hash)) continue;
+    labelByHash.set(hash, encodeStoryLabel(label));
+    const lead = members.reduce((best, item) => (item.importanceScore > best.importanceScore ? item : best));
+    const change = labelChangeFor(hash, tracks.get(hash)?.label, label, {
+      at: now,
+      title: lead.title,
+      link: storyTrackLinkForPersist(lead),
+      credibilityScore: lead.credibilityScore,
+    });
+    if (change) labelChanges.push(change);
+  }
+  return { labelByHash, labelChanges, labelCounts: countLabels(states, now) };
+}
+
+/**
  * Batch-read existing story:track hashes from Redis for a list of title hashes.
  * Returns a Map<titleHash, StoryTrack>. Missing entries are absent from the map.
  */
 async function readStoryTracks(
   titleHashes: string[],
   deadlineAt = Number.POSITIVE_INFINITY,
+  unread?: Set<string>,
 ): Promise<Map<string, StoryTrack>> {
   if (titleHashes.length === 0) return new Map();
   // currentScore and peakScore are deliberately NOT read here. derivePhase is
@@ -1587,22 +1753,33 @@ async function readStoryTracks(
   // trims two fields from every per-story HMGET in the batch. The WRITE side is
   // unchanged — buildStoryTrackHsetFields still persists currentScore, which
   // scripts/seed-digest-notifications.mjs reads.
-  const fields = ['firstSeen', 'lastSeen', 'mentionCount', 'sourceCount'];
+  const fields = ['firstSeen', 'lastSeen', 'mentionCount', 'sourceCount', STORY_LABEL_FIELD];
   const commands = titleHashes.map(h => [
     'HMGET', STORY_TRACK_KEY(h), ...fields,
   ]);
   const timeoutMs = redisTimeoutForDeadline(deadlineAt);
-  if (timeoutMs === undefined) return new Map();
+  if (timeoutMs === undefined) {
+    // #9093: with no time budget nothing was read, so every story counts as
+    // unread and its label cannot be compared — nothing is recorded.
+    for (const hash of titleHashes) unread?.add(hash);
+    return new Map();
+  }
   const results = await runRedisPipeline(commands, false, timeoutMs);
   const map = new Map<string, StoryTrack>();
   for (let i = 0; i < titleHashes.length; i++) {
     const vals = results[i]?.result as string[] | null;
-    if (!vals || !vals[0]) continue; // firstSeen missing → new story
+    if (!vals || !vals[0]) {
+      // #9093: a row that could not be read is not a confirmed label change.
+      unread?.add(titleHashes[i]!);
+      continue; // firstSeen missing → new story
+    }
     map.set(titleHashes[i]!, {
       firstSeen:    Number(vals[0]),
       lastSeen:     Number(vals[1] ?? 0),
       mentionCount: Number(vals[2] ?? 0),
       sourceCount:  Number(vals[3] ?? 0),
+      // #9093: last recorded corroboration label, `state|publishers`.
+      ...(typeof vals[4] === 'string' && vals[4] !== '' ? { label: vals[4] } : {}),
     });
   }
   return map;
@@ -2336,6 +2513,9 @@ async function writeStoryTracking(
   memberHashesByFinal?: Map<string, Set<string>>,
   deadlineAt = Number.POSITIVE_INFINITY,
   clusterAnchorEligibleByHash?: ReadonlyMap<string, boolean>,
+  // #9093: this cycle's corroboration label per story, persisted on the track
+  // row so the next cycle can tell whether it changed. Absent → not written.
+  labelByHash?: ReadonlyMap<string, string>,
 ): Promise<void> {
   if (items.length === 0) return;
   if (redisTimeoutForDeadline(deadlineAt) === undefined) {
@@ -2436,12 +2616,18 @@ async function writeStoryTracking(
         const anchorFieldAt = hsetFieldsWithEligibility.indexOf('anchorEligible');
         const anchorEligible = anchorFieldAt >= 0
           && hsetFieldsWithEligibility[anchorFieldAt + 1] === '1';
-        const hsetFields = anchorFieldAt >= 0
-          ? [
-            ...hsetFieldsWithEligibility.slice(0, anchorFieldAt),
-            ...hsetFieldsWithEligibility.slice(anchorFieldAt + 2),
-          ]
-          : hsetFieldsWithEligibility;
+        // #9093: the corroboration label rides the EXISTING HSET — no extra
+        // command — so the row keeps one write per story per cycle.
+        const label = labelByHash?.get(hash);
+        const hsetFields = [
+          ...(anchorFieldAt >= 0
+            ? [
+              ...hsetFieldsWithEligibility.slice(0, anchorFieldAt),
+              ...hsetFieldsWithEligibility.slice(anchorFieldAt + 2),
+            ]
+            : hsetFieldsWithEligibility),
+          ...(label ? [STORY_LABEL_FIELD, label] : []),
+        ];
         commands.push(
           ['HINCRBY', trackKey, 'mentionCount', '1'],
           ['HSET', trackKey, ...hsetFields],
@@ -3061,6 +3247,10 @@ async function buildDigest(
 
     // Sort by importanceScore desc, then pubDate desc; then truncate per category.
     const slicedByCategory = new Map<string, ParsedItem[]>();
+    // #9093: the servable set (before the per-category cap) is what the
+    // corroboration label is computed over — a story the digest would not
+    // serve has no label to record.
+    const servableItems: ParsedItem[] = [];
     for (const [category, items] of results) {
       items.sort((a, b) =>
         b.importanceScore - a.importanceScore || b.publishedAt - a.publishedAt,
@@ -3070,6 +3260,7 @@ async function buildDigest(
       const servable = revokedUrls.size === 0
         ? items
         : items.filter((item) => typeof item.link !== 'string' || !revokedUrls.has(item.link));
+      servableItems.push(...servable);
       ledgerDrops.perCategoryCap += Math.max(0, servable.length - MAX_ITEMS_PER_CATEGORY);
       slicedByCategory.set(category, servable.slice(0, MAX_ITEMS_PER_CATEGORY));
     }
@@ -3087,8 +3278,45 @@ async function buildDigest(
     // mentionCount. We merge read state + this cycle's increment in memory to
     // produce accurate, current StoryMeta without a second Redis round-trip.
     const uniqueHashes = [...new Set(titleHashes)];
-    const storyTracks = await readStoryTracks(uniqueHashes, storyTrackingDeadlineAt)
-      .catch(() => new Map<string, StoryTrack>());
+    const unreadTracks = new Set<string>();
+    const storyTracks = await readStoryTracks(uniqueHashes, storyTrackingDeadlineAt, unreadTracks)
+      .catch(() => {
+        for (const hash of uniqueHashes) unreadTracks.add(hash);
+        return new Map<string, StoryTrack>();
+      });
+
+    // #9093 trust surface: the corroboration-label change log. Only full/en
+    // records it: the story:track row is shared by every variant, and a
+    // variant that keeps fewer of a story's feeds would flip the label back
+    // and forth.
+    const { labelByHash, labelChanges, labelCounts } = variant === 'full' && lang === 'en'
+      ? storyLabelChanges(allSliced, servableItems, storyTracks, now, unreadTracks)
+      : { labelByHash: undefined, labelChanges: [], labelCounts: undefined };
+
+    // Record changes BEFORE persisting the new labels: a story whose entry
+    // was not written keeps its previous label, so the change is detected
+    // again next cycle instead of being lost.
+    if (labelByHash && labelChanges.length > 0) {
+      const timeoutMs = redisTimeoutForDeadline(storyTrackingDeadlineAt);
+      const recorded = timeoutMs === undefined
+        ? new Set<string>()
+        : await recordLabelChanges(labelChanges, timeoutMs).catch((err: unknown) => {
+          console.warn('[digest] label history write failed:', err);
+          return new Set<string>();
+        });
+      keepUnrecordedLabels(labelByHash, labelChanges, recorded);
+    }
+
+    // #9093: today's label counts (how many stories sit in each coverage
+    // state) back the /trust page's summary. Written independently of the
+    // change log: a cycle with no changes still has counts.
+    if (labelCounts) {
+      const timeoutMs = redisTimeoutForDeadline(storyTrackingDeadlineAt);
+      if (timeoutMs !== undefined) {
+        await runRedisPipeline([labelCountsCommand(labelCounts)], false, timeoutMs)
+          .catch((err: unknown) => console.warn('[digest] label counts write failed:', err));
+      }
+    }
 
     // Write story tracking. Errors never fail the digest build.
     await writeStoryTracking(
@@ -3099,6 +3327,8 @@ async function buildDigest(
       memberHashesByFinal,
       storyTrackingDeadlineAt,
       clusterAnchorEligibleByFinalHash,
+      // #9093: persist this cycle's label so the next one can diff against it.
+      labelByHash,
     ).catch((err: unknown) =>
       console.warn('[digest] story tracking write failed:', err),
     );
@@ -3186,6 +3416,9 @@ async function buildDigest(
 
 /** Internal exports for unit tests only — do not import in production code. */
 export const __testing__ = {
+  // #9093 trust surface. Exported so the label computation can be EXECUTED in
+  // tests rather than asserted against this file's own source text.
+  storyLabelChanges,
   // #7084 serving path. Exported so the wiring can be EXECUTED in tests rather
   // than asserted against this file's own source text — a grep for
   // `serveLastGood(...)` passes whether or not the function behaves.

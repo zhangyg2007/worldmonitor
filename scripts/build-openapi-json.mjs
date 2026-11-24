@@ -122,6 +122,38 @@ function injectDeprecationPolicyMetadata(spec) {
  *   contract tests, via the cached loader) pass it in. Mutated in place, exactly
  *   as the CLI path mutates its own freshly parsed copy.
  */
+/**
+ * #9093 trust surface: operations omitted from the SCANNER bundle only.
+ *
+ * The scanner artifact (the minified JSON bundle) has a byte budget. These
+ * operations are excluded from THAT artifact alone: each stays served, stays
+ * documented in its per-service spec and in the YAML bundle, and stays
+ * callable. Every entry names why it is excluded.
+ */
+export const SCANNER_BUNDLE_EXCLUDED_OPERATIONS = Object.freeze({
+  '/api/news/v1/list-label-changes': 'Label history read by the /trust page (#9093); documented in the NewsService spec.',
+  '/api/news/v1/submit-error-report': 'The /trust page "Report an error" form (#9093); documented in the NewsService spec.',
+  '/api/news/v1/list-error-reports': 'Operator review queue, secret-gated (#9093); documented in the NewsService spec.',
+  '/api/news/v1/review-error-report': 'Operator review decision, secret-gated (#9093); documented in the NewsService spec.',
+});
+
+/**
+ * Remove SCANNER_BUNDLE_EXCLUDED_OPERATIONS from the spec. Runs before the
+ * dedup passes, so nothing is hoisted for an operation that is not served
+ * here, and before dropUnreachableSchemas, which then drops schemas only the
+ * excluded operations used. Returns { excluded } (paths removed).
+ */
+export function excludeScannerBundleOperations(spec, excluded = SCANNER_BUNDLE_EXCLUDED_OPERATIONS) {
+  const stats = { excluded: 0 };
+  for (const path of Object.keys(excluded)) {
+    if (spec.paths && Object.prototype.hasOwnProperty.call(spec.paths, path)) {
+      delete spec.paths[path];
+      stats.excluded += 1;
+    }
+  }
+  return stats;
+}
+
 export function buildBundle({ spec: provided } = {}) {
   const spec = provided ?? parseYaml(readFileSync(yamlPath, 'utf8'));
 
@@ -130,6 +162,11 @@ export function buildBundle({ spec: provided } = {}) {
       `build-openapi-json: parsed ${yamlPath} but it is not a valid OpenAPI document (missing top-level "openapi" version string)`,
     );
   }
+
+  // #9093: excluded operations must leave the scanner bundle BEFORE the
+  // dedup passes, so nothing is hoisted for an operation that is not served
+  // here, and dropUnreachableSchemas then drops only their schemas.
+  const excludedStats = excludeScannerBundleOperations(spec);
 
   const stats = dedupeErrorResponses(spec);
   const headerStats = dedupeSharedResponseHeaders(spec);
@@ -159,6 +196,7 @@ export function buildBundle({ spec: provided } = {}) {
     spec,
     json,
     bytes: Buffer.byteLength(json, 'utf8'),
+    excludedStats,
     stats,
     headerStats,
     schemaStats,

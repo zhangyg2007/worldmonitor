@@ -353,6 +353,12 @@ const RPC_CACHE_TIER: Record<string, CacheTier> = {
   '/api/supply-chain/v1/get-chokepoint-status': 'medium',
   '/api/supply-chain/v1/get-chokepoint-history': 'slow',
   '/api/news/v1/list-feed-digest': 'slow',
+  // #9093 trust surface: the corroboration-label change log is public and
+  // read-only, so it rides the 'fast' CDN tier.
+  '/api/news/v1/list-label-changes': 'fast',
+  // #9093 operator queue: never cached, it is gated by a secret header.
+  '/api/news/v1/list-error-reports': 'no-store',
+  '/api/news/v1/review-error-report': 'no-store',
   '/api/intelligence/v1/get-country-facts': 'daily',
   '/api/intelligence/v1/list-security-advisories': 'slow',
   '/api/intelligence/v1/list-satellites': 'static',
@@ -514,6 +520,22 @@ export const RELAY_WARM_PING_PATHS = new Set<string>([
   // so self-host / Railway can send WORLDMONITOR_RELAY_KEY instead of an
   // enterprise key (#7437).
   '/api/news/v1/list-feed-digest',
+  // #9093 "Report an error": readers report without an account by design. The
+  // gates are the handler's honeypot and validation, a fail-closed per-IP
+  // endpoint limit (server/_shared/rate-limit.ts), and a bounded review queue
+  // that refuses rather than evicts. Reports are never applied automatically.
+  '/api/news/v1/submit-error-report',
+  // #9093 operator review. The gate is TRUST_REVIEW_SECRET, checked in the
+  // handler (X-Trust-Review-Key, constant-time): unset → every call is 401.
+  // A browser session would add nothing an operator secret does not already
+  // prove, and the standalone review page has none. Fail-closed per-IP limits
+  // bound guessing; list-error-reports is no-store.
+  '/api/news/v1/list-error-reports',
+  '/api/news/v1/review-error-report',
+  // #9093 /trust page: public label history and today's counts. Read-only,
+  // public coverage metadata; a visitor who lands on /trust directly has no
+  // session cookie. Bounded by a per-IP endpoint limit and the 'fast' CDN tier.
+  '/api/news/v1/list-label-changes',
 ]);
 
 /**

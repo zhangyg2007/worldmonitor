@@ -81,6 +81,9 @@ export const AGENT_NOT_FOUND_PASSTHROUGH_PREFIXES = [
   '/textures',
   '/tos',
   '/tools',
+  // #9093 trust surface: the /trust page and its standalone operator review
+  // page answer agents directly instead of 404ing them.
+  '/trust',
   '/use-cases',
   '/welcome',
   '/zh',

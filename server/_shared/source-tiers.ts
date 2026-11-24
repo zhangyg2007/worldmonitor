@@ -36,3 +36,50 @@ export function getSourceTier(sourceName: string): number {
 export function hasSourceTier(sourceName: string): boolean {
   return Object.prototype.hasOwnProperty.call(SOURCE_TIERS, sourceName);
 }
+
+// ── #9093 trust surface: declared-tier helpers ────────────────────────────
+// Upstream's corroboration assessment needs the tier a label was EXPLICITLY
+// assigned (never a default), plus the public meaning of each tier. Added
+// here rather than replacing this module, because this fork's callers also use
+// hasSourceTier(), which upstream renamed.
+
+export type DeclaredTier = 1 | 2 | 3 | 4;
+
+/** What each tier means, in the words the docs table, the app and MCP schemas use. */
+export const TIER_MEANING: Readonly<Record<DeclaredTier, string>> = Object.freeze({
+  1: 'Wire services and official bodies',
+  2: 'Major outlets',
+  3: 'Specialist, regional and think-tank sources',
+  4: 'Aggregators and blogs',
+});
+
+/** The public tier table's path on the web origin. */
+export const TIER_DOCS_PATH = '/docs/data-sources#source-credibility-%26-feed-tiering';
+
+// Publisher families fold case and trim, so a label that differs from its table
+// key only in case must resolve to the same declared tier. Exact keys still win.
+const normalizeSourceName = (name: string) => name.trim().toLowerCase();
+let normalizedTiers: Map<string, number> | null = null;
+function declaredTierByNormalizedName(): Map<string, number> {
+  if (!normalizedTiers) {
+    normalizedTiers = new Map();
+    for (const [name, tier] of Object.entries(SOURCE_TIERS)) {
+      const key = normalizeSourceName(name);
+      if (!normalizedTiers.has(key)) normalizedTiers.set(key, tier);
+    }
+  }
+  return normalizedTiers;
+}
+
+/**
+ * The tier a label was explicitly assigned in the RSS, Telegram or X tables,
+ * or null. Unlike getSourceTier it never defaults: an undeclared source has an
+ * unknown tier, and treating it as tier 4 would claim something about the
+ * source that no table says.
+ */
+export function declaredSourceTier(sourceName: string): DeclaredTier | null {
+  const tier = Object.prototype.hasOwnProperty.call(SOURCE_TIERS, sourceName)
+    ? SOURCE_TIERS[sourceName]
+    : declaredTierByNormalizedName().get(normalizeSourceName(sourceName));
+  return tier === 1 || tier === 2 || tier === 3 || tier === 4 ? tier : null;
+}

@@ -299,6 +299,13 @@ export const ENDPOINT_RATE_POLICIES: Record<string, EndpointRatePolicy> = {
   // per-endpoint spend control.
   '/api/news/v1/summarize-article': { limit: 30, window: '60 s' },
   '/api/news/v1/summarize-article-cache': { limit: 3000, window: '60 s' },
+  // #9093 reader error reports: anonymous writes to the review queue.
+  '/api/news/v1/submit-error-report': { limit: 5, window: '1 h' },
+  // Operator review: secret-gated, but still bounded against secret guessing.
+  '/api/news/v1/list-error-reports': { limit: 60, window: '60 s' },
+  '/api/news/v1/review-error-report': { limit: 60, window: '60 s' },
+  // #9093 /trust page read: public and CDN-cached, bounded per IP.
+  '/api/news/v1/list-label-changes': { limit: 60, window: '60 s' },
   '/api/intelligence/v1/classify-event': { limit: 600, window: '60 s' },
   // LLM-backed situational deduction (imports callLlmReasoning) can drive
   // provider spend on cache misses, so it must fail closed on Redis outage
@@ -540,6 +547,15 @@ interface RateLimitPolicyDecision {
 export const FAIL_CLOSED_ENDPOINT_RATE_POLICY_REQUIRED: Record<string, RateLimitPolicyDecision> = {
   '/api/news/v1/summarize-article': {
     reason: 'LLM-backed summarization can drive provider spend on cache misses.',
+  },
+  '/api/news/v1/submit-error-report': {
+    reason: 'Anonymous error reports write to the review queue (#9093).',
+  },
+  '/api/news/v1/list-error-reports': {
+    reason: 'Operator review is gated by a shared secret; the limit bounds guessing (#9093).',
+  },
+  '/api/news/v1/review-error-report': {
+    reason: 'Operator review is gated by a shared secret; the limit bounds guessing (#9093).',
   },
   '/api/intelligence/v1/classify-event': {
     reason: 'AI classification performs expensive provider-backed analysis.',

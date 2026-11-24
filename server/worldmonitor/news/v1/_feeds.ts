@@ -9,6 +9,13 @@ export interface ServerFeed {
    * default selection.
    */
   deadlinePriority?: number;
+  /**
+   * Hosts this feed's items link to besides the feed host and its publisher
+   * family's domains, for a feed that lists another site's pages (GitHub
+   * Trending links to github.com). A host many owners share belongs here, on
+   * the one feed, never in a publisher family.
+   */
+  linkHosts?: string[];
 }
 
 export function isServerFeedReachableForLanguage(
