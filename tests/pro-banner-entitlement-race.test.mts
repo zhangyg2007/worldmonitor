@@ -428,7 +428,12 @@ describe('entitlement hint helpers', () => {
   });
 });
 
-describe('pre-paint reservation honors entitlement hint', () => {
+describe('pre-paint script no longer reserves a banner strip (local fork)', () => {
+  // Local fork: the Pro upgrade banner is removed entirely, so the pre-paint
+  // script must not reserve the 40px strip. This pins the removal: if someone
+  // re-adds the reservation without the banner, the top of the page grows an
+  // empty black band (which is exactly what the removal fixed).
+
   function runPrepaint(storageSeed: Record<string, string>): Set<string> {
     const html = readFileSync(resolve(root, 'index.html'), 'utf-8');
     const script = html.match(/<script data-wm-prepaint>([\s\S]*?)<\/script>/);
@@ -463,23 +468,20 @@ describe('pre-paint reservation honors entitlement hint', () => {
     return classes;
   }
 
-  it('reserves the banner strip for free visitors without a dismiss or hint', () => {
+  it('never adds wm-pro-banner-reserved (banner removed)', () => {
+    assert.equal(runPrepaint({}).has('wm-pro-banner-reserved'), false);
+  });
+
+  it('still performs the unrelated prepaint work (theme / map / js class)', () => {
     const classes = runPrepaint({});
-    assert.ok(classes.has('wm-pro-banner-reserved'));
+    assert.ok(classes.has('js'), 'prepaint must still mark js');
   });
 
-  it('does not reserve when the entitlement hint says pro', () => {
-    const classes = runPrepaint({
-      [PRO_BANNER_ENTITLEMENT_HINT_KEY]: PRO_BANNER_ENTITLEMENT_HINT_VALUE,
-    });
-    assert.equal(classes.has('wm-pro-banner-reserved'), false);
-  });
-
-  it('still skips reservation when dismissed (even without a pro hint)', () => {
-    const classes = runPrepaint({
-      'wm-pro-banner-launched-dismissed': String(Date.now()),
-    });
-    assert.equal(classes.has('wm-pro-banner-reserved'), false);
+  it('the script no longer mentions the removed banner keys', () => {
+    const html = readFileSync(resolve(root, 'index.html'), 'utf-8');
+    const script = html.match(/<script data-wm-prepaint>([\s\S]*?)<\/script>/)?.[1] ?? '';
+    assert.equal(script.includes('wm-pro-banner-reserved'), false);
+    assert.equal(script.includes('wm-pro-banner-launched-dismissed'), false);
   });
 });
 
@@ -544,14 +546,13 @@ describe('wiring contracts (#5728)', () => {
     assert.match(ret, /applyProBannerEntitlementHint\(localStorage, true\)/);
   });
 
-  it('pre-paint script and policy share the same hint key/value', () => {
+  it('pre-paint script no longer reads the banner hint key (banner removed)', () => {
     const html = readFileSync(resolve(root, 'index.html'), 'utf-8');
     const script = html.match(/<script data-wm-prepaint>([\s\S]*?)<\/script>/)?.[1] ?? '';
-    assert.match(
-      script,
-      new RegExp(`localStorage\\.getItem\\('${PRO_BANNER_ENTITLEMENT_HINT_KEY}'\\)==='${PRO_BANNER_ENTITLEMENT_HINT_VALUE}'`),
-    );
-    assert.match(script, /!entitledHint\)document\.documentElement\.classList\.add\('wm-pro-banner-reserved'\)/);
+    // Local fork: the banner reservation was removed, so the prepaint script
+    // must not consult the entitlement hint or touch the reservation class.
+    assert.equal(script.includes(PRO_BANNER_ENTITLEMENT_HINT_KEY), false);
+    assert.equal(script.includes('wm-pro-banner-reserved'), false);
   });
 
   it('CSP script-src still pins the updated pre-paint script hash', () => {
