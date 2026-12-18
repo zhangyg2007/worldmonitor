@@ -419,7 +419,12 @@ export class App {
   };
   private readonly handleI18nResourcesLoaded = (ev: Event): void => {
     const language = (ev as CustomEvent<I18nResourcesLoadedDetail>).detail?.language;
-    if (language !== 'en') return;
+    if (language !== 'en') {
+      // Non-English: re-resolve every mounted panel title now that the locale
+      // bundle is guaranteed to be present (many panels bake their header
+      // string at construction, before initI18n() resolves).
+      try { this.panelLayout?.localizeMountedPanelTitles(this.state.container); } catch { /* best effort */ }
+    }
     // Scope this to the app container: body-level modals are user-opened after
     // startup, by which point the full English bundle should already be loaded.
     replaceRawI18nKeyPlaceholders(this.state.container, t);

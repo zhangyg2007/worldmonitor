@@ -11,6 +11,7 @@ import { PanelGateReason } from '@/services/panel-gating';
 import { isMobileDevice } from '@/utils';
 import { setTrustedHtml, trustedHtml } from '@/utils/dom-utils';
 import { escapeHtml, sanitizeUrl } from '@/utils/sanitize';
+import { t } from '@/services/i18n';
 
 type RequestHandler = (
   filters: GlobalTenderFilters,
@@ -141,7 +142,7 @@ export class GlobalProcurementPanel extends Panel {
   constructor() {
     super({
       id: 'global-procurement',
-      title: 'Global Procurement',
+      title: t('panels.globalProcurement'),
       defaultRowSpan: 2,
       showCount: true,
       premium: 'locked',

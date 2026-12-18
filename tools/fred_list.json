@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "id": "CPIAUCSL",
+      "url": "https://api.stlouisfed.org/fred/series/observations?series_id=CPIAUCSL&api_key=YOUR_FRED_API_KEY&file_type=json&observation_start=2026-10-26&observation_end=2026-11-25"
+    },
+    {
+      "id": "UNRATE",
+      "url": "https://api.stlouisfed.org/fred/series/observations?series_id=UNRATE&api_key=YOUR_FRED_API_KEY&file_type=json&observation_start=2026-10-26&observation_end=2026-11-25"
+    },
+    {
+      "id": "GNDI",
+      "url": "https://api.stlouisfed.org/fred/series/observations?series_id=GNDI&api_key=YOUR_FRED_API_KEY&file_type=json&observation_start=2026-10-26&observation_end=2026-11-25"
+    },
+    {
+      "id": "FEDFUNDS",
+      "url": "https://api.stlouisfed.org/fred/series/observations?series_id=FEDFUNDS&api_key=YOUR_FRED_API_KEY&file_type=json&observation_start=2026-10-26&observation_end=2026-11-25"
+    },
+    {
+      "id": "DGS10",
+      "url": "https://api.stlouisfed.org/fred/series/observations?series_id=DGS10&api_key=YOUR_FRED_API_KEY&file_type=json&observation_start=2026-10-26&observation_end=2026-11-25"
+    },
+    {
+      "id": "T10Y2Y",
+      "url": "https://api.stlouisfed.org/fred/series/observations?series_id=T10Y2Y&api_key=YOUR_FRED_API_KEY&file_type=json&observation_start=2026-10-26&observation_end=2026-11-25"
+    },
+    {
+      "id": "WTICO",
+      "url": "https://api.stlouisfed.org/fred/series/observations?series_id=WTICO&api_key=YOUR_FRED_API_KEY&file_type=json&observation_start=2026-10-26&observation_end=2026-11-25"
+    }
+  ],
+  "from": "2026-10-26",
+  "to": "2026-11-25",
+  "ts": 1795600363302
+}

@@ -163,3 +163,7 @@ src-tauri/notices/*
 # hermes 时间转储 (会话产物, 不入库)
 dumps/
 reports/
+
+# 离线包构建产物: 镜像 tar 超过 GitHub 100MB 单文件上限, 不入库。
+# 用 Installer/build-offline-images.sh 在构建机重生成, 见 Installer/README.md
+Installer/images/*.tar

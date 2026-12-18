@@ -42,7 +42,7 @@ import {
 } from '@/config';
 import { BETA_MODE } from '@/config/beta';
 import { NQ_PULSE_DISCLOSURE } from '@/config/nq-context';
-import { t } from '@/services/i18n';
+import { t, getCurrentLanguage } from '@/services/i18n';
 import { getCurrentTheme } from '@/utils';
 import { trackCriticalBannerAction, trackCheckoutSuccess, trackCheckoutFailed, trackGateHit, trackMapViewChange, replayPendingCheckoutSuccess, replayPendingProFunnelEvents, replayPendingConversionEvents, replayPendingMissionReturn } from '@/services/analytics';
 import { ProPreviewSection } from '@/components/ProPreviewSection';
@@ -241,6 +241,9 @@ export const VARIANT_SWITCHER_DASHBOARD_URLS = {
   energy: 'https://energy.worldmonitor.app/dashboard',
   happy: 'https://happy.worldmonitor.app/dashboard',
   security: 'https://security.worldmonitor.app/dashboard',
+  // No dedicated subdomain — the commercial monitor ships as a variant flag
+  // on the canonical dashboard (query-param override), not a sibling host.
+  'chinese-commercial': 'https://www.worldmonitor.app/dashboard?variant=chinese-commercial',
 } as const;
 
 export function variantSwitcherHref(
@@ -1120,15 +1123,21 @@ export class PanelLayoutManager implements AppModule {
                title="Security${SITE_VARIANT === 'security' ? ` ${t('common.currentVariant')}` : ''}">
               <span class="variant-icon">🛡️</span>
               <span class="variant-label">Security</span>
+            </a>
+            <span class="variant-divider"></span>
+            <a href="${vHref('chinese-commercial')}"
+               class="variant-option ${SITE_VARIANT === 'chinese-commercial' ? 'active' : ''}"
+               data-variant="chinese-commercial"
+               ${vTarget('chinese-commercial')}
+               title="Chinese Commercial${SITE_VARIANT === 'chinese-commercial' ? ` ${t('common.currentVariant')}` : ''}">
+              <span class="variant-icon">🏮</span>
+              <span class="variant-label">Chinese Commercial</span>
             </a>`;
       })()}</div>
-          <span class="logo">MONITOR</span><span class="logo-mobile">World Monitor</span><span class="version">v${__APP_VERSION__}</span>${BETA_MODE ? '<span class="beta-badge">BETA</span>' : ''}
+          <span class="logo">态势感知平台</span><span class="logo-mobile">态势感知平台</span><span class="version">v${__APP_VERSION__}</span>${BETA_MODE ? '<span class="beta-badge">BETA</span>' : ''}
           <a href="https://x.com/eliehabib" target="_blank" rel="noopener" class="credit-link">
             <svg class="x-logo" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
             <span class="credit-text">@eliehabib</span>
-          </a>
-          <a href="https://github.com/koala73/worldmonitor" target="_blank" rel="noopener" class="github-link" title="${t('header.viewOnGitHub')}" aria-label="${t('header.viewOnGitHub')}">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
           </a>
           <button class="mobile-settings-btn" id="mobileSettingsBtn" title="${t('header.settings')}" aria-label="${t('header.settings')}">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -1304,7 +1313,7 @@ export class PanelLayoutManager implements AppModule {
         <div class="site-footer-brand">
           <img src="/favico/android-chrome-96x96.png" alt="" width="28" height="28" loading="lazy" decoding="async" class="site-footer-icon" />
           <div class="site-footer-brand-text">
-            <span class="site-footer-name">WORLD MONITOR</span>
+            <span class="site-footer-name">态势感知平台</span>
             <span class="site-footer-sub">v${__APP_VERSION__} &middot; <a href="https://x.com/eliehabib" target="_blank" rel="noopener" class="site-footer-credit">@eliehabib</a></span>
           </div>
         </div>
@@ -2456,6 +2465,10 @@ export class PanelLayoutManager implements AppModule {
     this.mobilePanelNav?.applyToNewPanel(el);
     panel.notifyConnected();
     this.syncMissionPreview(key, panel);
+    // The panel baked its header text at construction time (which can predate
+    // the locale bundle). Re-resolve the title now that a non-English language
+    // may be active and the bundle is guaranteed to be present.
+    try { if (el.parentElement) this.localizeMountedPanelTitles(grid); } catch { /* best effort */ }
     return true;
   }
 
@@ -2471,8 +2484,13 @@ export class PanelLayoutManager implements AppModule {
   }
 
   private deferPanelMount(key: string, panel: Panel | null, grid: HTMLElement | null, withShell: boolean): void {
+    const rawName = this.ctx.panelSettings[key]?.name ?? key;
+    // The registry/default name can be an English string baked at spec-def
+    // time. If a non-English language is active, the lazy shell should show
+    // the localized title rather than wait for the real panel to mount.
+    const shellName = this.localizePanelTitle(key, rawName);
     const placeholder = withShell && grid
-      ? createDeferredPanelShell(key, this.ctx.panelSettings[key]?.name ?? key, this.getDeferredPanelShellFootprint(key))
+      ? createDeferredPanelShell(key, shellName, this.getDeferredPanelShellFootprint(key))
       : null;
     if (placeholder && grid) {
       applyPanelFontScale(placeholder, this.ctx.panelSettings[key]?.fontScale);
@@ -4544,11 +4562,52 @@ export class PanelLayoutManager implements AppModule {
     });
   }
 
+  localizeMountedPanelTitles(root: ParentNode = this.ctx.container): void {
+    // Panels bake their header text at construction time, which can happen
+    // before the locale bundle for the active language has loaded — t() then
+    // resolved to the English fallback permanently. The text in the DOM is the
+    // exact string the Panel was built with (the English canonical name), so it
+    // doubles as the correct fallback for getLocalizedPanelName. Re-resolve
+    // every mounted title now that resources are guaranteed to be present.
+    // Idempotent: panels whose title already localized map back to the same
+    // string.
+    const activeLang = (getCurrentLanguage?.() || '').toLowerCase();
+    if (activeLang.startsWith('en') || activeLang === '') return; // English titles are correct for en users
+    const panelEls = root.querySelectorAll<HTMLElement>('[data-panel]');
+    for (const el of Array.from(panelEls)) {
+      const key = el.dataset.panel;
+      if (!key) continue;
+      const titleEl = el.querySelector<HTMLElement>(':scope > .panel-header > .panel-header-left > .panel-title');
+      if (!titleEl) continue;
+      const current = (titleEl.textContent || '').trim();
+      if (!current) continue;
+      const localized = this.getLocalizedPanelName(key, current);
+      if (localized && localized !== current) {
+        titleEl.textContent = localized;
+      }
+    }
+  }
+
+  localizePanelTitle(panelKey: string, current: string): string {
+    // Single-key variant of localizeMountedPanelTitles, for call sites that
+    // hold a raw (possibly English) title string at construction time — e.g.
+    // the deferred shell, which renders before its real panel mounts.
+    const activeLang = (getCurrentLanguage?.() || '').toLowerCase();
+    if (activeLang.startsWith('en') || activeLang === '') return current;
+    const localized = this.getLocalizedPanelName(panelKey, current);
+    return localized && !String(localized).includes('.') ? localized : current;
+  }
+
   getLocalizedPanelName(panelKey: string, fallback: string): string {
     if (panelKey === 'runtime-config') {
       return t('modals.runtimeConfig.title');
     }
-    const key = panelKey.replace(/-([a-z])/g, (_match, group: string) => group.toUpperCase());
+    // camelCase: 'military-correlation' → 'militaryCorrelation'; hyphens
+    // followed by digits are simply dropped ('positioning-247' →
+    // 'positioning247'), since digits cannot be capitalized.
+    const key = panelKey
+      .replace(/-([a-z])/g, (_match, group: string) => group.toUpperCase())
+      .replace(/-([0-9])/g, '$1');
     const lookup = `panels.${key}`;
     const localized = t(lookup);
     return localized === lookup ? fallback : localized;

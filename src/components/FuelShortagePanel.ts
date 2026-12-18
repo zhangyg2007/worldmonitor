@@ -20,6 +20,7 @@ import {
 } from '@/shared/fuel-shortage-registry-store';
 import { SupplyChainServiceClient } from '@/services/generated-rpc-clients';
 import { bindActivationKeys } from '@/utils/activation';
+import { t } from '@/services/i18n';
 
 const getSupplyChainClient = createLazyClient(() => new SupplyChainServiceClient(getRpcBaseUrl(), {
   fetch: rpcFetch,
@@ -136,7 +137,7 @@ export class FuelShortagePanel extends Panel {
   constructor() {
     super({
       id: 'fuel-shortages',
-      title: 'Global Fuel Shortage Registry',
+      title: t('panels.fuelShortages'),
       defaultRowSpan: 2,
       infoTooltip:
         'Global fuel-shortage alert registry (petrol, diesel, jet, heating oil). Severity ' +

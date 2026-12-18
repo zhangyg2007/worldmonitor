@@ -10,7 +10,7 @@ import { isDesktopRuntime } from '@/services/runtime';
  * imports this type so the picker, dispatcher, and shell stay in lockstep.
  */
 export type RendererKind = 'svg' | 'deck' | 'globe';
-export type MapVariant = 'full' | 'tech' | 'finance' | 'happy' | 'commodity' | 'energy' | 'security';
+export type MapVariant = 'full' | 'tech' | 'finance' | 'happy' | 'commodity' | 'energy' | 'security' | 'chinese-commercial';
 
 const _desktop = isDesktopRuntime();
 
@@ -409,6 +409,10 @@ const VARIANT_LAYER_ORDER: Record<MapVariant, Array<keyof MapLayers>> = {
     'military', 'conflicts', 'natural', 'ais', 'flights', 'cyberThreats',
     ...FULL_LAYER_ORDER.filter((k) => !SECURITY_LEAD_LAYER_KEYS.includes(k)),
   ],
+  // C.3 Chinese commercial monitor: keep the complete layer surface
+  // (product-A hard constraint — military / conflict / climate / maritime /
+  // aviation / cyber all stay available).
+  'chinese-commercial': FULL_LAYER_ORDER,
 };
 
 const I18N_PREFIX = 'components.deckgl.layers.';

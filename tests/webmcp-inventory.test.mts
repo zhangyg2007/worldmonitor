@@ -660,7 +660,7 @@ describe('WebMCP canonical inventories', () => {
     }
   });
 
-  it('snapshots all seven fresh-default variant inventories', () => {
+  it('snapshots all fresh-default variant inventories', () => {
     assert.deepEqual(Object.keys(WEBMCP_VARIANT_INVENTORIES), SITE_VARIANTS);
     const expectedConditional = {
       full: ['search_procurement'],
@@ -670,6 +670,9 @@ describe('WebMCP canonical inventories', () => {
       commodity: [],
       energy: [],
       security: ['search_procurement'],
+      // chinese-commercial keeps the full panel set (global-procurement
+      // enabled), so the procurement tool is a fresh default like the others.
+      'chinese-commercial': ['search_procurement'],
     };
 
     for (const variant of SITE_VARIANTS) {

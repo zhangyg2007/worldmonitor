@@ -3,6 +3,7 @@
 // 首阶段: 仅 UI + URL 同步; 真后端 W4-W6
 
 import { SANCTIONS_LISTS, type SanctionsSource } from '@/config/security-panels';
+import { fetchSanctionsPressure } from '@/services/sanctions-pressure';
 
 export interface SanctionsFilterBarOptions {
   containerId: string;
@@ -11,6 +12,8 @@ export interface SanctionsFilterBarOptions {
 
 export class SanctionsFilterBar {
   private selected: Set<SanctionsSource> = new Set();
+  /** count 元素引用, 供真实数据回填。 */
+  private countEls = new Map<SanctionsSource, HTMLElement>();
 
   constructor(
     private opts: SanctionsFilterBarOptions,
@@ -46,11 +49,17 @@ export class SanctionsFilterBar {
 
       const count = document.createElement('span');
       count.className = 'sanctions-list-count';
-      count.textContent = ` ${list.count}`;
+      // A null count means this deployment has no source for that list: show
+      // "—" instead of a number nobody can vouch for.
+      count.textContent = list.count === null ? ' —' : ` ${list.count}`;
       count.style.color = '#888';
       count.style.fontSize = '11px';
       count.style.marginLeft = '4px';
+      if (list.count === null) {
+        count.title = '本部署未接入该名单的数据源';
+      }
 
+      this.countEls.set(list.id, count);
       label.appendChild(checkbox);
       label.appendChild(name);
       label.appendChild(count);
@@ -61,6 +70,27 @@ export class SanctionsFilterBar {
         this.opts.onChange?.(this.selected);
       });
       container.appendChild(label);
+    }
+
+    // Real counts come from the sanctions service (OFAC SDN + CONSOLIDATED).
+    // Lists this deployment has no source for keep the "—" placeholder rather
+    // than a hardcoded number.
+    void this.applyLiveCounts();
+  }
+
+  /** Fetch the live sanctions counts and repaint the list badges. */
+  private async applyLiveCounts(): Promise<void> {
+    try {
+      const result = await fetchSanctionsPressure();
+      if (!result || result.totalCount <= 0) return;
+      const ofac = result.sdnCount + result.consolidatedCount;
+      const el = this.countEls.get('ofac');
+      if (el && ofac > 0) {
+        el.textContent = ` ${ofac}`;
+        el.title = `OFAC 制裁名单命中 ${ofac} 条（数据时间 ${result.datasetDate ? result.datasetDate.toISOString().slice(0, 10) : '未知'}）`;
+      }
+    } catch {
+      // 计数拿不到就保持 "—"，不影响筛选器本身。
     }
   }
 

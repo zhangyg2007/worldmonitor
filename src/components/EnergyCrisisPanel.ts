@@ -5,6 +5,7 @@ import { getHydratedData } from '@/services/bootstrap';
 import type { GetEnergyCrisisPoliciesResponse, EnergyCrisisPolicy } from '@/generated/client/worldmonitor/economic/v1/service_client';
 import { escapeHtml, unsafeRawHtml } from '@/utils/sanitize';
 import { EconomicServiceClient } from '@/services/generated-rpc-clients';
+import { t } from '@/services/i18n';
 
 type PolicyData = GetEnergyCrisisPoliciesResponse;
 
@@ -37,7 +38,7 @@ export class EnergyCrisisPanel extends Panel {
   constructor() {
     super({
       id: 'energy-crisis',
-      title: 'Energy Crisis Tracker',
+      title: t('panels.energyCrisis'),
       showCount: true,
       trackActivity: true,
       defaultRowSpan: 2,

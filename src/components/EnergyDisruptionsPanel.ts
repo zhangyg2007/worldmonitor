@@ -15,6 +15,7 @@ import {
 } from '@/shared/disruption-timeline';
 import { SupplyChainServiceClient } from '@/services/generated-rpc-clients';
 import { bindActivationKeys } from '@/utils/activation';
+import { t } from '@/services/i18n';
 
 const getSupplyChainClient = createLazyClient(() => new SupplyChainServiceClient(getRpcBaseUrl(), {
   fetch: rpcFetch,
@@ -77,7 +78,7 @@ export class EnergyDisruptionsPanel extends Panel {
   constructor() {
     super({
       id: 'energy-disruptions',
-      title: 'Energy Disruptions Log',
+      title: t('panels.energyDisruptions'),
       defaultRowSpan: 2,
       infoTooltip:
         'Curated log of disruption events affecting oil & gas pipelines and ' +

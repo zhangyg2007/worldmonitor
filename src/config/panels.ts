@@ -1147,7 +1147,7 @@ const ENERGY_MOBILE_MAP_LAYERS: MapLayers = {
 // UNIFIED PANEL REGISTRY
 // ============================================
 
-type PanelVariant = 'full' | 'tech' | 'finance' | 'commodity' | 'energy' | 'happy' | 'security';
+type PanelVariant = 'full' | 'tech' | 'finance' | 'commodity' | 'energy' | 'happy' | 'security' | 'chinese-commercial';
 
 const VARIANT_PANEL_CONFIGS: Record<PanelVariant, Record<string, PanelConfig>> = {
   full: FULL_PANELS,
@@ -1161,6 +1161,11 @@ const VARIANT_PANEL_CONFIGS: Record<PanelVariant, Record<string, PanelConfig>> =
   // stays native so the military / conflict / climate / maritime / aviation /
   // cyber surfaces cannot disappear (product-A hard constraint).
   security: FULL_PANELS,
+  // C.3: Chinese commercial/finance monitor. Keeps the full panel surface
+  // (product-A hard constraint — military / conflict / cyber / climate stay);
+  // the differentiators are the feed set and the zh-default language, not a
+  // narrowed panel set.
+  'chinese-commercial': FULL_PANELS,
 };
 
 function getVariantPanelConfigs(variant: string): Record<string, PanelConfig> | undefined {
@@ -1194,6 +1199,7 @@ export const VARIANT_DEFAULTS: Record<string, string[]> = {
   energy:    Object.keys(VARIANT_PANEL_CONFIGS.energy),
   happy:     Object.keys(VARIANT_PANEL_CONFIGS.happy),
   security:  Object.keys(VARIANT_PANEL_CONFIGS.security),
+  'chinese-commercial': Object.keys(VARIANT_PANEL_CONFIGS['chinese-commercial']),
 };
 
 /**

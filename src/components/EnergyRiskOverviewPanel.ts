@@ -27,6 +27,7 @@ import { fetchCommodityQuotes } from '@/services/market';
 
 import { buildOverviewState, type OverviewState } from './_energy-risk-overview-state';
 import { SupplyChainServiceClient } from '@/services/generated-rpc-clients';
+import { t } from '@/services/i18n';
 
 const getSupplyChainClient = createLazyClient(() => new SupplyChainServiceClient(getRpcBaseUrl(), {
   fetch: rpcFetch,
@@ -86,7 +87,7 @@ export class EnergyRiskOverviewPanel extends Panel {
   constructor() {
     super({
       id: 'energy-risk-overview',
-      title: 'Global Energy Risk Overview',
+      title: t('panels.energyRiskOverview'),
       defaultRowSpan: 1,
       infoTooltip:
         'Consolidated executive view: Strait of Hormuz vessel status, EU gas ' +

@@ -13,6 +13,7 @@ import {
   filterNqMacroEvents,
   nqInclusiveWindowTo,
 } from './nq-catalysts-content';
+import { t } from '@/services/i18n';
 
 export const NQ_CATALYSTS_REQUEST_TIMEOUT_MS = 15_000;
 
@@ -45,7 +46,7 @@ export class NqCatalystsPanel extends Panel {
   constructor() {
     super({
       id: 'nq-catalysts',
-      title: 'NQ Catalysts',
+      title: t('panels.nqCatalysts'),
       showCount: false,
       infoTooltip: NQ_PULSE_DISCLOSURE,
     });

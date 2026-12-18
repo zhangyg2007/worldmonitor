@@ -24,7 +24,7 @@ REDIS_PASSWORD = os.getenv("REDIS_PASSWORD", "") or None
 DATA_KEY_TPL   = "zh:news:{source}:v1"
 META_KEY_TPL   = "seed-meta:zh:{source}"
 DATA_TTL       = 7 * 86400
-PG_HOST        = "172.2" + "0.0.1"
+PG_HOST        = os.getenv("PG_HOST", "172.2" + "0.0.1")   # worldmonitor_default 网关=宿主 PG; compose 里按环境覆盖
 PG_PORT        = int(os.getenv("PG_PORT", "5432"))
 PG_DB          = os.getenv("PG_DB", "wm")
 PG_USER        = os.getenv("PG_USER", "postgres")
@@ -565,6 +565,169 @@ def recent(days: int = Query(7, ge=1, le=90), limit: int = Query(200, ge=1, le=2
     dedup.sort(key=lambda p: p[1].get("published_at") or p[1].get("publishedAt") or "", reverse=True)
     entries = [normalize_entry(it, source=src) for src, it in dedup[:limit]]
     return {"ok": True, "count": len(entries), "items": entries}
+
+# ============ C.4 RAG: embedding (bge-m3) + 向量检索 ============
+EMBED_MODEL      = os.getenv("EMBED_MODEL", "bge-m3")
+EMBED_URL        = os.getenv("EMBED_URL", "http://172.17.0.1:11434/v1/embeddings")
+VECTOR_PG_HOST   = os.getenv("VECTOR_PG_HOST", "wm-pgvector")
+VECTOR_PG_PORT   = int(os.getenv("VECTOR_PG_PORT", "5432"))
+VECTOR_PG_DB     = os.getenv("VECTOR_PG_DB", "wm")
+VECTOR_PG_USER   = os.getenv("VECTOR_PG_USER", "postgres")
+VECTOR_PG_PASS   = os.getenv("VECTOR_PG_PASSWORD", os.getenv("PG_PASSWORD", ""))
+
+
+def _embed(text: str, model: str = EMBED_MODEL, max_len: int = 900) -> list[float]:
+    """text -> bge-m3 向量 (1024 维). 长文本截断到 max_len 控制成本."""
+    txt = (text or "").strip()
+    if not txt:
+        return []
+    if len(txt) > max_len:
+        txt = txt[:max_len]
+    r = requests.post(EMBED_URL, json={"model": model, "input": txt}, timeout=120)
+    r.raise_for_status()
+    d = (r.json().get("data") or [{}])[0].get("embedding")
+    if not d:
+        raise RuntimeError("empty embedding")
+    return d
+
+
+def _vec_conn():
+    import psycopg2
+    return psycopg2.connect(
+        host=VECTOR_PG_HOST, port=VECTOR_PG_PORT, dbname=VECTOR_PG_DB,
+        user=VECTOR_PG_USER, password=VECTOR_PG_PASS, connect_timeout=6)
+
+
+def _src_pg():
+    import psycopg2
+    return psycopg2.connect(
+        host=PG_HOST, port=PG_PORT, dbname=PG_DB,
+        user=PG_USER, password=PG_PASSWORD, connect_timeout=6)
+
+
+@app.post("/api/embed/ingest")
+def embed_ingest(company: str, scope: str = "all",
+                 news_limit: int = Query(30, ge=1, le=200)):
+    """灌库: 源库 wm.wm.{companies,bg_reports,zh_news_events}
+           -> bge-m3 嵌入 -> 向量库 company_embeddings
+    scope: reports | news | all
+    幂等: 同 (doc_type, ref_id) 先 DELETE 再 INSERT (报告/新闻各自重灌)
+    """
+    conn_v = None
+    try:
+        src = _src_pg()
+        cur = src.cursor()
+        # 公司名 -> ticker (允许中文名/英文名/ticker 三种输入)
+        cur.execute(
+            "select coalesce(ticker,''), coalesce(name_cn,name_en) "
+            "from wm.companies where name_cn=%s or name_en=%s or ticker=%s limit 1",
+            (company, company, company))
+        row = cur.fetchone()
+        if row:
+            ticker, company_name = row
+        else:
+            ticker, company_name = "", company
+        n_rep = n_news = 0
+        if scope in ("reports", "all"):
+            cur.execute(
+                "select br.id, br.scope, br.status, br.markdown, br.json_doc, br.created_at "
+                "from wm.bg_reports br "
+                "where br.company_id in "
+                "  (select id from wm.companies where name_cn=%s or name_en=%s or ticker=%s) "
+                "order by br.id", (company, company, company))
+            for rid, rscope, rstatus, md, jd, cdt in cur.fetchall():
+                text = (md or "").strip() or (jd or "")
+                if not text:
+                    continue
+                vec = _embed(text)
+                conn_v = conn_v or _vec_conn()
+                vc = conn_v.cursor()
+                vc.execute("delete from company_embeddings where doc_type='report' and ref_id=%s", (str(rid),))
+                vc.execute(
+                    "insert into company_embeddings(company, doc_type, ref_id, title, summary, body, source, published_at, model, dim, embedding, created_at) "
+                    "values (%s,'report',%s,%s,%s,%s,'bg-report',%s,%s,%s,%s::vector, now())",
+                    (company_name, str(rid), (md or "")[:200], (md or "")[:500],
+                     text[:6000], cdt, EMBED_MODEL, len(vec), vec))
+                conn_v.commit()
+                n_rep += 1
+        if scope in ("news", "all"):
+            if ticker:
+                cur.execute(
+                    "select id, headline, body, url, published_at "
+                    "from wm.zh_news_events "
+                    "where (tickers is not null and tickers && ARRAY[%s, '1.'||%s, '0.'||%s]) "
+                    "order by published_at desc nulls last limit %s",
+                    (ticker, ticker, ticker, news_limit))
+            else:
+                cur.execute(
+                    "select id, headline, body, url, published_at from wm.zh_news_events "
+                    "where headline like %s or body like %s "
+                    "order by published_at desc nulls last limit %s",
+                    (f"%{company}%", f"%{company}%", news_limit))
+            for nid, headline, body, url, pdate in cur.fetchall():
+                text = f"{headline or ''}\n{body or ''}"
+                if not text.strip():
+                    continue
+                vec = _embed(text)
+                conn_v = conn_v or _vec_conn()
+                vc = conn_v.cursor()
+                vc.execute("delete from company_embeddings where doc_type='news' and ref_id=%s", (str(nid),))
+                vc.execute(
+                    "insert into company_embeddings(company, doc_type, ref_id, title, summary, body, source, published_at, model, dim, embedding, created_at) "
+                    "values (%s,'news',%s,%s,%s,%s,%s,%s,%s,%s,%s::vector, now())",
+                    (company_name, str(nid), (headline or url or "")[:200],
+                     text[:500], text[:6000], (url or "")[:300],
+                     pdate, EMBED_MODEL, len(vec), vec))
+                conn_v.commit()
+                n_news += 1
+        cur.close()
+        return {"ok": True, "company": company_name, "ticker": ticker,
+                "reports": n_rep, "news": n_news,
+                "model": EMBED_MODEL, "dim": 1024}
+    except Exception as e:
+        import traceback
+        return {"ok": False, "error": type(e).__name__ + ": " + str(e)[:200], "tb": traceback.format_exc()[-1600:]}
+    finally:
+        try: conn_v and conn_v.close()
+        except Exception: pass
+
+
+@app.get("/api/search")
+def rag_search(query: str, company: str = "",
+               topk: int = Query(8, ge=1, le=50)):
+    """语义检索 top-k. 可选 company 限定; 按 cosine 距离升序.
+    返回: [{company, doc_type, ref_id, title, summary, body, source, published_at, similarity}]
+    """
+    if not (query or "").strip():
+        return {"ok": False, "error": "query required"}
+    try:
+        qvec = _embed(query)
+        conn = _vec_conn()
+        cur = conn.cursor()
+        cols = ("company, doc_type, ref_id, title, summary, body, source, published_at, "
+                "1 - (embedding <=> %s::vector) AS sim")
+        if company:
+            cur.execute(
+                "select " + cols + " from company_embeddings where company=%s "
+                "order by embedding <=> %s::vector limit %s",
+                (qvec, company, qvec, topk))
+        else:
+            cur.execute(
+                "select " + cols + " from company_embeddings "
+                "order by embedding <=> %s::vector limit %s",
+                (qvec, qvec, topk))
+        rows = cur.fetchall()
+        conn.close()
+        items = [{
+            "company": r[0], "doc_type": r[1], "ref_id": r[2], "title": r[3],
+            "summary": r[4], "body": (r[5] or "")[:1200], "source": r[6],
+            "published_at": r[7].isoformat() if r[7] else None,
+            "similarity": round(float(r[8]), 4)} for r in rows]
+        return {"ok": True, "query": query, "company": company or None,
+                "model": EMBED_MODEL, "dim": 1024,
+                "count": len(items), "items": items}
+    except Exception as e:
+        return {"ok": False, "error": type(e).__name__ + ": " + str(e)[:400]}
 
 if __name__ == "__main__":
     import uvicorn

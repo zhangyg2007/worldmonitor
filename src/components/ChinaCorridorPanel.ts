@@ -15,6 +15,7 @@ import {
 } from '../../shared/china-logistics-corridors';
 import { escapeHtml, sanitizeUrl, unsafeRawHtml } from '@/utils/sanitize';
 import { CHINA_COMTRADE_NATIONAL_CAPTION } from '../../shared/china-factory-clusters';
+import { t } from '@/services/i18n';
 
 const FAMILY_LABELS: Record<ChinaCorridorSignalFamily, string> = {
   port: 'Ports',
@@ -111,7 +112,7 @@ export class ChinaCorridorPanel extends Panel {
   constructor() {
     super({
       id: 'china-corridors',
-      title: 'China Logistics Corridors',
+      title: t('panels.chinaCorridors'),
       className: 'panel-wide',
       defaultRowSpan: 2,
       infoTooltip: 'Transparent control towers for four reviewed China logistics corridors. Each condition retains its own source, time, availability, and freshness; no aggregate risk score is produced.',

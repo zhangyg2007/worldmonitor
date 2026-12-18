@@ -24,6 +24,7 @@ import {
 } from '@/shared/pipeline-registry-store';
 import { SupplyChainServiceClient } from '@/services/generated-rpc-clients';
 import { bindActivationKeys } from '@/utils/activation';
+import { t } from '@/services/i18n';
 
 const getSupplyChainClient = createLazyClient(() => new SupplyChainServiceClient(getRpcBaseUrl(), {
   fetch: rpcFetch,
@@ -189,7 +190,7 @@ export class PipelineStatusPanel extends Panel {
   constructor() {
     super({
       id: 'pipeline-status',
-      title: 'Oil & Gas Pipeline Status',
+      title: t('panels.pipelineStatus'),
       defaultRowSpan: 2,
       infoTooltip:
         'Curated registry of critical oil and gas pipelines. Public badge is derived from ' +

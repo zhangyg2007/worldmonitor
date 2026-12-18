@@ -3,13 +3,13 @@
 数据聚合: 东财A股实时报价 + 本地三源快讯全文检索
 LLM: qwen3.8:27b 六层结构报告 (严格引用所供事实, 缺数据明示, 禁止编造)
 """
-import json, time, re, hashlib
+import json, time, re, hashlib, os
 import requests
 import psycopg2, psycopg2.extras
 
-LLM_API_URL = "http://172.17.0.1:11434/v1/chat/comple" + "tions"
-LLM_MODEL   = "qwen3.8:27b"
-PG_HOST     = "172.20.0.1"
+LLM_API_URL = os.getenv("LLM_API_URL", "http://172.17.0.1:11434/v1/chat/comple" + "tions")
+LLM_MODEL   = os.getenv("LLM_MODEL", "qwen3.8:27b")
+PG_HOST     = os.getenv("PG_HOST", "172.20.0.1")
 
 EM_QUOTE_API   = "https://push2.eastmoney.com/api/qt/stock/get?secid={secid}&fields=f43,f57,f58,f162,f167,f169,f170"
 EM_SUGGEST_API = "https://searchapi.eastmoney.com/api/sug" + "gest/get"
@@ -107,7 +107,11 @@ def build_prompt(company_name, secid, quote, news_items):
     for i, it in enumerate(news_items[:30], 1):
         t = (it.get("headline") or "")[:80]
         b = (it.get("body") or "")[:120].replace("\n", " ")
-        lines.append(f"  {i}. [{it.get('published_at','')[:10]}] {t} {b}")
+        # published_at is a datetime from psycopg2 (timestamptz) — coerce to
+        # string before slicing; datetime objects are not subscriptable.
+        pa = it.get("published_at")
+        pa_str = pa.strftime("%Y-%m-%d") if hasattr(pa, "strftime") else str(pa or "")
+        lines.append(f"  {i}. [{pa_str}] {t} {b}")
     if len(news_items) < 2:
         lines.append("  （注意：命中数过少，舆情层须标注数据不足）")
     lines.append("")

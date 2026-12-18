@@ -24,7 +24,25 @@ COPY . .
 # build-handlers write untracked .js into those same roots, so the gate must
 # run on the pristine checkout first (#7435). tsc + vite stay later: they
 # need the generated inventory assets and compiled handlers.
-RUN npm run build:crawlable-corpus && npm run build:sitemap
+# crawlable-corpus runs the live-pulse freshness gate (MAX_LIVE_SNAPSHOT_AGE_MS,
+# needs a fresh upstream freeze — egress required). It stays ON by default:
+# release builds must go through the gate. Deployments with no external
+# network (worldmonitor-localhost on this host) opt out explicitly via
+# SKIP_CRAWLABLE_CORPUS=1 (set in docker-compose.yml). Do NOT ship a release
+# image with that arg set.
+ARG SKIP_CRAWLABLE_CORPUS=""
+# Build-time kill switch (default OFF). When true, feeds pointing at hosts
+# unreachable from this deployment's egress (news.google.com, feed bbc, ft,
+# theguardian — see docs/data-source-availability.md) are dropped instead of
+# timing out. Compose passes RSS_DROP_UNREACHABLE=RSS_DROP_UNREACHABLE for
+# this offline host; release/public builds omit it, so those are unaffected.
+ARG RSS_DROP_UNREACHABLE=""
+RUN if [ "$SKIP_CRAWLABLE_CORPUS" = "1" ]; then \
+      echo "[build] SKIP_CRAWLABLE_CORPUS=1 — crawlable-corpus gate skipped (offline build)"; \
+      npm run build:sitemap; \
+    else \
+      npm run build:crawlable-corpus && npm run build:sitemap; \
+    fi
 
 # Generated inventory modules are intentionally untracked. Recreate them in
 # the clean image context before handlers import or bundle them.
@@ -45,6 +63,11 @@ RUN npm run build:pro
 
 # Build the Vite frontend (outputs to dist/)
 # Skip blog build — blog-site has its own deps not installed here
+# VITE_RSS_DROP_UNREACHABLE is baked into the bundle (Vite replaces
+# import.meta.env.VITE_* at build time). Default empty — feeds ship through
+# the normal path. Set via docker-compose build args when this host cannot
+# egress to news.google.com / BBC / FT / Guardian.
+ENV VITE_RSS_DROP_UNREACHABLE="${RSS_DROP_UNREACHABLE}"
 RUN npx tsc && npx vite build
 # Assert the /pro pages survived the public/ -> dist/ copy (#6898). build:pro
 # succeeding proves public/pro/ exists; it does NOT prove Vite copied it, and

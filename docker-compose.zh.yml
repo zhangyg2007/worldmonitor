@@ -1,12 +1,14 @@
-# zh-collector：中文财经数据源采集器（v0.2：东财快讯 + 财联社电报 + 微博热搜）
-# 用法（叠在主 compose 上，加入 WM 网络以解析 redis）：
+# zh-collector：中文财经数据源采集器
+# v0.4 = 东财快讯 + 财联社电报 + 微博热搜 + 背调报告 + C.4 RAG(embed/ingest + search)
+# 用法（叠在主 compose 上，加入 WM 网络以解析 redis / 向量库）：
 #   docker compose -f docker-compose.yml -f docker-compose.zh.yml up -d --build zh-collector
+#   或一键: ./deploy/oneclick-up.sh
 services:
   zh-collector:
     build:
       context: .
       dockerfile: docker/Dockerfile.zh-collector
-    image: zhh/zh-collector:0.3
+    image: zhh/zh-collector:0.4
     container_name: zh-collector
     ports:
       - "127.0.0.1:8081:8081"
@@ -16,20 +18,29 @@ services:
       REDIS_HOST: "worldmonitor-redis"
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD required in .env}
-      PG_HOST: "172.20.0.1"     # worldmonitor_default 网关 = 宿主
+      PG_HOST: "172.20.0.1"     # worldmonitor_default 网关 = 宿主（源库 postgres 容器跑在宿主上）
       PG_PORT: "5432"
       PG_DB: "wm"
       PG_USER: "postgres"
       PG_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       EA_POLL_SEC: "300"      # 东财 5min
-      CLS_POLL_SEC: "300"   # 财联社 5min
-      WB_POLL_SEC: "1800"   # 微博热搜 30min
+      CLS_POLL_SEC: "300"    # 财联社 5min
+      WB_POLL_SEC: "1800"    # 微博热搜 30min
+      # ---- C.4 RAG（12-01）----
+      VECTOR_PG_HOST: "wm-pgvector"          # 同网络容器名 DNS
+      VECTOR_PG_PORT: "5432"                 # 容器内端口（宿主映射 5433 仅本地 psql 用）
+      VECTOR_PG_DB: "wm"
+      VECTOR_PG_USER: "postgres"
+      VECTOR_PG_PASSWORD: ${VECTOR_PG_PASSWORD}
+      EMBED_MODEL: "bge-m3"                  # ollama 1024 维模型（代码默认 EMBED_URL=172.17.0.1:11434, 本宿主 ollama）
     networks:
       - default
       - worldmonitor_default
     depends_on:
       redis:
         condition: service_started   # 主 compose 未给 redis 配 healthcheck
+      wm-pgvector:
+        condition: service_healthy
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"

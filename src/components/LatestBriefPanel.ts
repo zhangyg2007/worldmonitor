@@ -34,6 +34,7 @@ import {
 import { reportEntitlementDesync } from '@/services/entitlement-desync-telemetry';
 import { trackBriefThreadOpen } from '@/services/analytics';
 import { h, rawHtml, replaceChildren, clearChildren, trustedHtml, type TrustedHtml } from '@/utils/dom-utils';
+import { t } from '@/services/i18n';
 
 interface LatestBriefReady {
   status: 'ready';
@@ -126,7 +127,7 @@ export class LatestBriefPanel extends Panel {
   constructor() {
     super({
       id: 'latest-brief',
-      title: 'Latest Brief',
+      title: t('panels.latestBrief'),
       infoTooltip:
         "Your personalised daily editorial magazine. One brief per day, assembled from the news-intelligence layer and delivered via email, Telegram, Slack, and here.",
       // premium: 'locked' marks this as PRO-gated. The base Panel

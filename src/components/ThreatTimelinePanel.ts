@@ -18,6 +18,7 @@ import {
   type ThreatTimelineState,
   type TimelineThreatLevel,
 } from './threat-timeline-utils';
+import { t } from '@/services/i18n';
 
 const STACK_LEVELS = [...THREAT_LEVELS].reverse() as TimelineThreatLevel[];
 
@@ -37,7 +38,7 @@ export class ThreatTimelinePanel extends Panel {
   constructor() {
     super({
       id: 'threat-timeline',
-      title: 'Threat Timeline',
+      title: t('panels.threatTimeline'),
       showCount: false,
       infoTooltip: 'Seven-day threat-level distribution from intelligence insights.',
       defaultRowSpan: 2,

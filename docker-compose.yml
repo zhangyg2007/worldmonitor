@@ -16,6 +16,16 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      # This host has no egress: the crawlable-corpus freshness gate cannot
+      # freeze a live snapshot. OFFLINE-ONLY override — release builds must
+      # omit this arg so the gate runs (see Dockerfile SKIP_CRAWLABLE_CORPUS).
+      args:
+        SKIP_CRAWLABLE_CORPUS: "1"
+        # C 方案 (2026-12-03): 构建期砍掉本机出不去的 feed 源
+        # (news.google.com / BBC / FT / Guardian)，避免每次刷新都白等 13-20s 超时。
+        # 值来自 .env；要恢复全源，把 .env 的 RSS_DROP_UNREACHABLE 改成空再重建即可。
+        # 公共/海外部署不显式传该 arg，默认空，全量 feed 照常抓取。
+        RSS_DROP_UNREACHABLE: "${RSS_DROP_UNREACHABLE:-}"
     image: worldmonitor:latest
     container_name: worldmonitor
     ports:
@@ -31,6 +41,10 @@ services:
       WS_RELAY_URL: "http://ais-relay:3004"
       RELAY_SHARED_SECRET: "${RELAY_SHARED_SECRET:?RELAY_SHARED_SECRET required — generate with: openssl rand -hex 32}"
       WORLDMONITOR_RELAY_KEY: "${WORLDMONITOR_RELAY_KEY:-}"
+      # 本地运营: 浏览器直连 premium 端点(制裁数据等)用的 runtime key。
+      WORLDMONITOR_API_KEY: "${WORLDMONITOR_API_KEY:-}"
+      # 本地运营: 让 freeze/CLI 携带的 API key 作为 enterprise 白名单命中 (2026-11-27)
+      WORLDMONITOR_VALID_KEYS: "${WORLDMONITOR_API_KEY:-}"
       # LLM provider (any OpenAI-compatible endpoint)
       LLM_API_URL: "${LLM_API_URL:-}"
       LLM_API_KEY: "${LLM_API_KEY:-}"
@@ -164,5 +178,35 @@ services:
 #   LLM_API_KEY:
 #     file: ./secrets/llm_api_key.txt
 
+# =============================================================================
+# C.4 RAG 向量底座（12-01）：独立 pg16 + pgvector，存文本+向量+元数据
+# 宿主端口 5433（非默认 5432，用户指定）；命名卷持久化
+# =============================================================================
+  wm-pgvector:
+    image: docker.m.daocloud.io/pgvector/pgvector:pg16
+    container_name: wm-pgvector
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_DB: wm
+      POSTGRES_PASSWORD: ${VECTOR_PG_PASSWORD}
+      TZ: Asia/Shanghai
+    volumes:
+      - vector-data:/var/lib/postgresql/data
+      # 首次启动自动建表（只读挂载，幂等 SQL）
+      - ./deploy/rag/001_vector_schema.sql:/docker-entrypoint-initdb.d/001_vector_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d wm"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+
 volumes:
   redis-data:
+  vector-data:
+

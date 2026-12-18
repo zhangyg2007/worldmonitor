@@ -1,0 +1,47 @@
+{
+  "name": "worldmonitor",
+  "version": "2.10.0-zh",
+  "build_image": "363174fe5f07",
+  "build_date": "2026-12-03",
+  "architecture": "linux/amd64",
+  "description": "WorldMonitor 离线自包含部署包(全平台: Linux/macOS/Windows amd64)",
+  "features": [
+    "C方案 RSS kill-switch (375 不可达源不发请求)",
+    "中文商务面板 (zh.json locale, 85/86 标题中文化)",
+    "背调报告引擎 (三源采集 + LLM qwen3.8:27b)",
+    "RAG 向量检索 (bge-m3 1024维, 源表 wm.wm.companies, 34行向量)"
+  ],
+  "services": [
+    { "name": "worldmonitor",  "port": 3000,  "image": "worldmonitor:2.10.0-zh" },
+    { "name": "ais-relay",     "port": 3004,  "image": "worldmonitor-ais-relay:2.10.0-zh" },
+    { "name": "redis-rest",    "port": 8079,  "image": "worldmonitor-redis-rest:2.10.0-zh" },
+    { "name": "zh-collector",  "port": 8081,  "image": "zhh/zh-collector:2.10.0-zh" },
+    { "name": "wm-pgvector",   "port": 5433,  "image": "pgvector/pgvector:pg16" },
+    { "name": "postgres-src",  "port": 15432, "image": "postgres:16" },
+    { "name": "redis",         "port": 6379,  "image": "redis:7-alpine" }
+  ],
+  "requirement": {
+    "docker_engine": ">=20.10.24 (需 host-gateway)",
+    "compose": "v2 (docker compose 内置)",
+    "ram_min_gb": 16,
+    "disk_free_min_gb": 20,
+    "arch": "amd64 (ARM 需 Rosetta/QEMU, 未验证)"
+  },
+  "external_dependencies": [
+    {
+      "name": "ollama",
+      "required": false,
+      "purpose": "背调报告 LLM + RAG embed",
+      "models": ["qwen3.8:27b", "bge-m3"],
+      "install_hint": "curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3.8:27b && ollama pull bge-m3"
+    }
+  ],
+  "data_seeds": {
+    "source_db": { "file": "db/wm-source.sql", "size_mb": 32, "schema": "wm", "tables": 6, "news_rows": 78000 },
+    "vector_db": { "file": "db/wm-vector.sql", "size_kb": 483, "table": "public.company_embeddings", "rows": 34 }
+  },
+  "rollback": {
+    "rss_kill_switch": ".env 把 RSS_DROP_UNREACHABLE 清空 -> docker compose build worldmonitor (需外网拉 base)",
+    "full": "bash install/install.sh --cleanup || install.ps1 -Action cleanup"
+  }
+}

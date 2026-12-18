@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>WorldMonitor 离线数据采集工具</title>
+<style>
+  :root{--bg:#0b1020;--panel:#121826;--panel2:#0e1422;--fg:#dfe6f2;--mut:#7c8aa5;--acc:#37c2a4;--warn:#e0a53a;--bad:#e05b73;--ok:#4cc38a;--line:#223047}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px 20px 80px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--mut);font-size:13px;margin-bottom:20px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+  .card h2{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}
+  .card h2 .tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--panel2);color:var(--acc);border:1px solid var(--line)}
+  .tag.warn{color:var(--warn)} .tag.bad{color:var(--bad)}
+  label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+  input,select,textarea{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:9px 11px;font:13px/ui-monospace,Menlo,monospace}
+  input:focus,textarea:focus{outline:none;border-color:var(--acc)}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row>div{flex:1;min-width:180px}
+  .btn{display:inline-flex;align-items:center;gap:8px;background:var(--acc);color:#06231d;border:none;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer;font-size:14px}
+  .btn.sec{background:var(--panel2);color:var(--fg);border:1px solid var(--line)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.sm{padding:5px 11px;font-size:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px;margin:8px 0 4px}
+  .item{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+  .item .nm{font-size:13px;font-weight:600;margin-bottom:3px}
+  .item .mt{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .st{display:inline-block;font-size:11px;padding:1px 7px;border-radius:20px;font-weight:600;margin-left:6px}
+  .st.ok{background:rgba(76,195,138,.15);color:var(--ok)} .st.bad{background:rgba(224,91,115,.15);color:var(--bad)} .st.warn{background:rgba(224,165,58,.15);color:var(--warn)} .st.run{background:rgba(55,194,164,.15);color:var(--acc)}
+  .code{background:#070b14;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:12px/ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;color:#9fd8c9}
+  .log{font:12px/ui-monospace,Menlo,monospace;color:var(--mut);max-height:180px;overflow:auto;background:#070b14;border:1px solid var(--line);border-radius:8px;padding:10px 12px;white-space:pre-wrap;margin-top:10px}
+  .log .ok{color:var(--ok)} .log .bad{color:var(--bad)} .log .warn{color:var(--warn)} .log .acc{color:var(--acc)}
+  .hint{font-size:12px;color:var(--mut);margin:6px 0 2px}
+  .pill{display:inline-block;font-size:11px;color:var(--mut);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:2px 8px;margin:2px 4px 0 0}
+  fieldset{border:1px solid var(--line);border-radius:9px;padding:8px 12px 4px;margin:0 0 10px}
+  legend{font-size:12px;color:var(--acc);padding:0 6px}
+  .muted{color:var(--mut)} .small{font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛰️ WorldMonitor 离线数据采集工具</h1>
+  <div class="sub">在<b>能访问外部网络的机器</b>上打开本文件（浏览器直接本地打开即可，无需服务器）。采集后把导出的文件交给 WorldMonitor 服务器导入。<br/>
+  已内置可直连的源：GDELT（CORS 开放）/ FRED / ACLED（需凭证）；CORS 受限的源会自动给出「直链下载 + curl 命令」两种方式。</div>
+
+  <!-- 采集源清单 -->
+  <div class="card">
+    <h2>① 新闻 / RSS 采集 <span class="tag">直连</span></h2>
+    <div class="hint">勾选要采集的 feed（默认选了一批高价值国际 + 中文源）。浏览器直接 fetch 拉取 XML/JSON，解析后打包。CORS 被拦的源会标记 ✂ 并给出替代命令。</div>
+    <div class="row">
+      <div>
+        <label>自定义 RSS feed（每行一条：名称 | URL）</label>
+        <textarea id="customFeeds" rows="4" placeholder="例如： 路透社 | https://www.reuters.com/arc/outboundfeeds/world/news/?outputType=xml"></textarea>
+      </div>
+      <div>
+        <label>保留最近</label>
+        <select id="feedMaxAge"><option value="7">7 天</option><option value="14">14 天</option><option value="30" selected>30 天</option><option value="90">90 天</option></select>
+      </div>
+    </div>
+    <div class="grid" id="feedGrid"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="btnFeed">采集选中的 RSS</button>
+      <button class="btn sec" id="dlFeed">⬇ 导出 feed_*.json</button>
+      <button class="btn sec" id="addDefaultFeed">+ 添加默认源行</button>
+    </div>
+    <div class="log" id="feedLog" style="display:none"></div>
+    <pre class="code" id="feedCurl" style="display:none"></pre>
+  </div>
+
+  <!-- GDELT -->
+  <div class="card">
+    <h2>② GDELT 事件数据 <span class="tag">CORS 开放</span></h2>
+    <div class="hint">GDELT v2 增量文件（.export.CSV.zip，全球事件）。服务器无法直连 GDELT，故在此下载后导入。<b>注意：官方限流 1 次/5 秒，批量抓取时已自动间隔。</b></div>
+    <div class="row">
+      <div><label>起始日期</label><input type="date" id="gdFrom"/></div>
+      <div><label>结束日期</label><input type="date" id="gdTo"/></div>
+      <div><label>数据文件</label>
+        <select id="gdType"><option value="export" selected>export（事件表）</option><option value="mentions">mentions（提及）</option><option value="gkg">gkg（实体/主题）</option></select>
+      </div>
+    </div>
+    <div class="hint">lastupdate（官方增量索引，CORS 开放）会列出每天 15 分钟一个的 zip 文件，工具据此生成下载清单。</div>
+    <div class="grid" id="gdGrid"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="btnGdelt">拉取 lastupdate 清单</button>
+      <button class="btn sec" id="dlGdelt">⬇ 导出 gdelt 清单 json</button>
+      <button class="btn sec" id="copyGdeltCurl">📋 复制 curl 批量命令</button>
+    </div>
+    <div class="log" id="gdLog" style="display:none"></div>
+    <pre class="code" id="gdCurl" style="display:none"></pre>
+  </div>
+
+  <!-- FRED -->
+  <div class="card">
+    <h2>③ FRED 宏观指标 <span class="tag warn">需 API Key</span></h2>
+    <div class="hint">FRED 按序列下载 CSV。<b>浏览器直接下载常被风控拦（CORS/反爬），所以这里优先给「直链 + curl」两种。</b>Key 只在你本机使用，不会上传。</div>
+    <div class="row">
+      <div style="flex:2"><label>FRED_API_KEY</label><input id="fredKey" type="password" placeholder="（填入你的 key）"/></div>
+      <div><label>起始日期</label><input type="date" id="fredFrom"/></div>
+      <div><label>结束日期</label><input type="date" id="fredTo"/></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div style="flex:2"><label>序列 ID（逗号分隔，默认一批常用基本面指标）</label>
+        <input id="fredSeries" value="CPIAUCSL,UNRATE,GNDI,FEDFUNDS,DGS10,T10Y2Y,WTICO"/>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="btnFred">生成下载清单</button>
+      <button class="btn sec" id="dlFred">⬇ 导出 fred 清单 json</button>
+      <button class="btn sec" id="copyFredCurl">📋 复制 curl 批量命令</button>
+    </div>
+    <div class="log" id="fredLog" style="display:none"></div>
+    <pre class="code" id="fredCurl" style="display:none"></pre>
+  </div>
+
+  <!-- ACLED -->
+  <div class="card">
+    <h2>④ ACLED 军事冲突事件 <span class="tag warn">需账号</span></h2>
+    <div class="hint">OAuth（password grant）→ 换 24h token → 查事件。本机网络被墙，故在此采集。<b>免费档限额低，日期区间别拉太大。</b></div>
+    <div class="row">
+      <div><label>ACLED_EMAIL</label><input id="acUser" type="text"/></div>
+      <div><label>ACLED_PASSWORD（含 # 请加引号）</label><input id="acPass" type="password"/></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div><label>起始日期</label><input type="date" id="acFrom"/></div>
+      <div><label>结束日期</label><input type="date" id="acTo"/></div>
+      <div><label>event_type（1-6，逗号，默认全）</label><input id="acType" value="1,2,3,4,5,6"/></div>
+      <div><label>国家（可空=全球）</label><input id="acCountry" placeholder="如 Iraq / all"/></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="btnAcled">登录并采样事件</button>
+      <button class="btn sec" id="dlAcled">⬇ 导出 acled_events.json</button>
+      <button class="btn sec" id="copyAcledCurl">📋 导出 curl 命令（分页拉全量）</button>
+    </div>
+    <div class="log" id="acLog" style="display:none"></div>
+    <pre class="code" id="acCurl" style="display:none"></pre>
+  </div>
+
+  <!-- 汇总打包 -->
+  <div class="card">
+    <h2>⑤ 汇总 → 一个文件交给服务器 <span class="tag">推荐</span></h2>
+    <div class="hint">把上面各源已采集/生成的数据合并成一个 <b>worldmonitor-offline-pack.json</b>，直接发给导入脚本。未采集的部分（如 CORS 被拦的 feed / FRED）会以 URL 清单形式带上，服务器侧用 curl 兜底。</div>
+    <div class="row">
+      <button class="btn" id="btnPack">📦 合并全部 → worldmonitor-offline-pack.json</button>
+      <button class="btn sec" id="packClear">清空本地缓存</button>
+    </div>
+    <div class="hint small" id="packSummary"></div>
+  </div>
+
+  <div class="card">
+    <h2>导入到 WorldMonitor（服务器侧命令）</h2>
+    <div class="hint">把导出的包上传到服务器后执行（详见 <span class="pill">NEWS-RSS-TELEGRAM-CONFIG.md</span>）：</div>
+    <pre class="code"># 假设包已上传到 /data/projects/worldmonitor/imports/
+cd /data/projects/worldmonitor
+node tools/import-offline-pack.mjs imports/worldmonitor-offline-pack.json
+# 该脚本会把 rss/gdelt/fred/acled 分别写入 postgres + redis
+</pre>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+// ---------- 工具函数 ----------
+const $ = (s)=>document.querySelector(s);
+const LS='wm_offline_';
+function save(key,val){try{localStorage.setItem(LS+key,JSON.stringify(val))}catch(e){log('feedLog','warn','localStorage 不可用（文件 >配额），改用导出按钮')}}
+function load(key){try{return JSON.parse(localStorage.getItem(LS+key))}catch(e){return null}}
+function log(id,cls,txt){const el=$('#'+id); if(!el)return; el.style.display='block';
+  const d=document.createElement('div'); d.className=cls; const t=new Date().toLocaleTimeString(); d.textContent=`[${t}] ${txt}`; el.appendChild(d); el.scrollTop=el.scrollHeight;}
+function download(name, data, mime){const blob=new Blob([typeof data==='string'?data:JSON.stringify(data,null,2)],{type:mime||'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+function copyText(txt, msg){navigator.clipboard?.writeText(txt).then(()=>alert(msg||'已复制')).catch(()=>prompt('复制失败，请手动复制：',txt));}
+
+// ---------- 默认 RSS feeds ----------
+const DEFAULT_FEEDS=[
+ ['BBC World','https://feeds.bbci.co.uk/news/world/rss.xml'],
+ ['Guardian World','https://www.theguardian.com/world/rss'],
+ ['Al Jazeera','https://www.aljazeera.com/xml/rss/all.xml'],
+ ['DW News','https://rss.dw.com/xml/rss-en-all'],
+ ['France 24','https://www.france24.com/en/rss'],
+ ['Yonhap News','https://www.yonhapnewstv.co.kr/browse/feed/'],
+ ['Financial Times','https://www.ft.com/rss/home'],
+ ['Reuters World','https://www.reuters.com/arc/outboundfeeds/v3/all/?partnerId=reuters'],
+ ['AP News','https://apnews.com/arc/outboundfeeds/rss/?outputType=xml'],
+ ['The Economist','https://www.economist.com/latest/rss.xml'],
+ ['Nikkei Asia','https://asia.nikkei.com/rss/feed/nar/news/generalnews'],
+ ['ChinaDaily','https://www.chinadaily.com.cn/rss/china_rss.xml'],
+ ['CCTV/新浪国内','https://rss.sina.com.cn/news/marquee/ddt.xml'],
+ ['华尔街见闻','https://api.wallstcn.com/apiv1/content/lives?channel=global-channel&limit=50'],
+ ['SCMP','https://www.scmp.com/rss/2/feed'],
+ ['Crisis Group','https://www.crisisgroup.org/rss.xml'],
+ ['IATA','https://www.iata.org/en-US/media/news.xml'],
+];
+function renderFeeds(){
+  const g=$('#feedGrid'); g.innerHTML='';
+  const saved=load('feeds')||DEFAULT_FEEDS.slice();
+  const sel=load('feedSel')||new Set(saved.map(([n])=>n));
+  saved.forEach(([name,url],i)=>{
+    const d=document.createElement('div'); d.className='item';
+    const on=sel.has(name)?'checked':'';
+    d.innerHTML=`<div class="nm"><input type="checkbox" class="fchk" data-i="${i}" value="${esc(name)}" ${on} style="width:auto;margin-right:8px"/>${esc(name)}<span class="st" data-st="${i}"></span></div>
+      <div class="mt">${esc(url)}</div>`;
+    g.appendChild(d);
+  });
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+$('#addDefaultFeed').onclick=async()=>{
+  const line=prompt('名称 | URL（例如： 某源 | https://.../feed.xml）');
+  if(!line)return; const [name,url]=line.split('|').map(s=>s.trim()); if(!name||!url)return alert('格式：名称 | URL');
+  let saved=load('feeds')||DEFAULT_FEEDS.slice();
+  if(!saved.find(f=>f[1]===url)){saved.push([name,url]); save('feeds',saved); renderFeeds(); log('feedLog','acc',`已添加源：${name}`);}
+};
+async function fetchFeed(url){
+  const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(),20000);
+  try{
+    const r=await fetch(url,{headers:{'User-Agent':'Mozilla/5.0'},signal:ctrl.signal});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const txt=await r.text(); return txt;
+  }finally{clearTimeout(t)}
+}
+function parseRssXml(txt){
+  const doc=new DOMParser().parseFromString(txt,'text/xml');
+  if(doc.querySelector('parsererror')) throw new Error('不是有效 XML');
+  const items=[...doc.querySelectorAll('item')].slice(0,100).map(it=>({
+    title:(it.querySelector('title')?.textContent||'').trim(),
+    link:it.querySelector('link')?.textContent||'',
+    pubDate:(it.querySelector('pubDate')?.textContent||'').trim(),
+    desc:(it.querySelector('description')?.textContent||'').slice(0,300),
+    source:it.querySelector('source')?.textContent||doc.querySelector('channel>title')?.textContent||''
+  })).filter(x=>x.title);
+  return {feed:doc.querySelector('channel>title')?.textContent||'(no-title)', items};
+}
+function parseJsonFeed(url,txt){
+  let j; try{j=JSON.parse(txt)}catch(e){throw new Error('JSON 解析失败 '+e.message)}
+  const arr=j.data||j.lives||j.items||j.result||Array.isArray(j)?j:[];
+  const items=arr.slice(0,100).map(x=>({title:x.title||x.text||x.content||'',link:x.url||x.link||x.permalink||'',pubDate:x.time||x.pubTime||x.ts||'',desc:(x.summary||'').slice(0,300),source:''})).filter(x=>x.title);
+  return {feed:decodeURIComponent(new URL(url).host), items};
+}
+async function collectFeeds(){
+  const checks=[...document.querySelectorAll('.fchk')].filter(c=>c.checked);
+  const saved=load('feeds')||DEFAULT_FEEDS.slice();
+  const out=[]; const curlAlt=[]; let okN=0;
+  for(const c of checks){
+    const [name,url]=saved[+c.dataset.i]||[c.value,''];
+    const st=document.querySelector(`[data-st="${c.dataset.i}"]`);
+    if(st){st.className='st run'; st.textContent='拉取中…';}
+    try{
+      const txt=await fetchFeed(url);
+      const parsed=/api\.|\.json/.test(url)?parseJsonFeed(url,txt):parseRssXml(txt);
+      out.push({name,url,feed:parsed.feed,items:parsed.items,ok:true});
+      okN++; if(st){st.className='st ok'; st.textContent=`${parsed.items.length} 条`;}
+      log('feedLog','ok',`✓ ${name} → ${parsed.items.length} 条`);
+    }catch(e){
+      if(st){st.className='st bad'; st.textContent='✗ '+e.message.slice(0,18);}
+      log('feedLog','bad',`✗ ${name}: ${e.message.slice(0,60)} — 已列入 curl 备用`);
+      curlAlt.push({name,url,reason:e.message});
+    }
+  }
+  save('feedResult',{out,curlAlt,ts:Date.now()});
+  $('#feedLog').style.display='block';
+  const curl=$('#feedCurl');
+  if(curlAlt.length){curl.style.display='block'; curl.textContent='// 以下源浏览器被 CORS/风控拦，在联网机器终端执行：\n'+curlAlt.map(x=>`# ${x.name}  (${x.reason||''})\ncurl -sSL --max-time 30 -H "User-Agent: Mozilla/5.0" "${x.url}" -o feeds_${slug(x.name)}.xml`).join('\n\n');}
+  else curl.style.display='none';
+  updatePackSummary();
+  return {out,curlAlt};
+}
+function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,'_').slice(0,40)}
+$('#btnFeed').onclick=async()=>{ const b=$('#btnFeed'); b.disabled=true; await collectFeeds(); b.disabled=false; };
+$('#dlFeed').onclick=()=>{const d=load('feedResult'); if(!d)return alert('请先点「采集选中的 RSS」'); download(`feed_${new Date().toISOString().slice(0,10)}.json`,d);};
+
+// ---------- GDELT ----------
+const BASE='https://data.gdeltproject.org';
+async function parseLastupdate(){
+  const t=await (await fetch(BASE+'/gdeltv2/lastupdate.txt')).text();
+  const lines=t.trim().split('\n').filter(l=>l.trim());
+  // 每行: size md5 url(.zip)
+  return lines.map(l=>{const [size,md5,url]=l.trim().split(/\s+/); return {size:+size||0,md5,url};});
+}
+async function collectGdelt(){
+  const from=$('#gdFrom').value, to=$('#gdTo').value, type=$('#gdType').value;
+  if(!from||!to) return alert('请选择起始和结束日期');
+  $('#gdLog').style.display='block'; log('gdLog','acc','正在拉取 GDELT lastupdate 索引…');
+  let files=[];
+  const tryUrls=[BASE+'/gdeltv2/lastupdate.txt', BASE+'/gdeltv2/lastupdate-translation.txt'];
+  for(const u of tryUrls){
+    try{ const txt=await (await fetch(u,{signal:AbortSignal.timeout(30000)})).text();
+      files=txt.trim().split('\n').filter(Boolean).map(l=>{const[a,b,c]=l.trim().split(/\s+/);return{size:+a||0,md5:b,url:c};}); break;
+    }catch(e){ log('gdLog','warn',`lastupdate 失败(${u.slice(30,55)}): ${e.message}`); }
+  }
+  if(!files.length) return alert('无法拉取 lastupdate（本工具运行机可能连不上 GDELT）。请改走 curl（点复制按钮）。');
+  // 只保留 [from..to] 范围内的 export 文件（默认），文件名含 yyyyMMddHHmmss
+  const re=new RegExp(`(\\d{8})\\d{4}`.replace('d{4}','$')+`\\.${type}\\.CSV`);
+  const sel=files.filter(f=>{ const m=f.url.match(/(\d{8})/); if(!m)return false; const d=m[1]; const ym=d.slice(0,8); const f8=from.replace(/-/g,''), t8=to.replace(/-/g,''); return ym>=f8 && ym<=t8+9999; }).slice(0,600);
+  log('gdLog','ok',`lastupdate 共 ${files.length} 个文件，日期范围内 ${sel.length} 个 ${type} 文件`);
+  save('gdResult',{files:sel,from,to,type,ts:Date.now()});
+  renderGdGrid(sel.slice(0,50));
+  $('#gdCurl').style.display='block';
+  $('#gdCurl').textContent=genGdCurl(sel);
+  updatePackSummary();
+}
+function genGdCurl(files){
+  return `# GDELT 批量下载（在联网机器执行，自动 5s/请求避免 429）\nmkdir -p gdelt && cd gdelt\nfor u in\n`+files.map(f=>f.url).join('\n')+`\ndo  b=\`basename $u\`;\n  curl -fsSL --max-time 60 "$u" -o "$b" && echo "OK $b";\n  sleep 5;\ndone\necho "完成：$(ls | wc -l) 个文件"`;
+}
+function renderGdGrid(files){const g=$('#gdGrid'); g.innerHTML=''; files.forEach(f=>{const d=document.createElement('div');d.className='item';
+  const m=f.url.match(/\d{8}/); const ts=m?(new Date(parseInt(m[0]+'000000')).toISOString().slice(0,16).replace('T',' ')):'';
+  d.innerHTML=`<div class="nm">${ts}Z</div><div class="mt">${esc(f.url)}</div>`;g.appendChild(d);});}
+$('#btnGdelt').onclick=async()=>{const b=$('#btnGdelt'); b.disabled=true; await collectGdelt(); b.disabled=false;};
+$('#dlGdelt').onclick=()=>{const d=load('gdResult'); if(!d)return alert('请先拉取 lastupdate'); download(`gdelt_list_${d.from}_${d.to}.json`,d);};
+$('#copyGdeltCurl').onclick=()=>copyText($('#gdCurl').textContent||'先生成清单','已复制 GDELT curl 命令');
+
+// ---------- FRED ----------
+function collectFred(){
+  const key=$('#fredKey').value.trim(), from=$('#fredFrom').value, to=$('#fredTo').value;
+  const series=$('#fredSeries').value.split(',').map(s=>s.trim()).filter(Boolean);
+  if(!key) return alert('请填写 FRED_API_KEY');
+  const items=series.map(id=>({id, url:`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${key}&file_type=json&observation_start=${from||''}&observation_end=${to||''}`}));
+  save('fredResult',{items, from, to, ts:Date.now(), note:'key 已填,导出时请手动补上 key 字段或改用 curl'});
+  $('#fredCurl').style.display='block';
+  $('#fredCurl').textContent='# FRED 批量下载（推荐 curl——浏览器直下常被风控拦）\n'
+    +`for id in ${series.join(' ')}; do\n  curl -fsSL --max-time 40 \n    "https://api.stlouisfed.org/fred/series/observations?series_id=\$id&api_key=${key}&file_type=json&observation_start=${from}&observation_end=${to}" \n    -o "fred_\${id}.json" && echo "OK \$id"; sleep 1;\ndone\n# CSV 版本:\n# curl "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL&cosd=${from}" -o fred_CSV.csv`;
+  $('#fredLog').style.display='block'; log('fredLog','ok',`已生成 ${items.length} 个序列的下载清单`); updatePackSummary();
+}
+$('#btnFred').onclick=collectFred;
+$('#dlFred').onclick=()=>{const d=load('fredResult'); if(!d)return alert('先生成清单'); download('fred_list.json',{items:d.items, from:d.from, to:d.to, ts:d.ts});};
+$('#copyFredCurl').onclick=()=>copyText($('#fredCurl').textContent||'先生成清单','已复制 FRED curl 命令');
+
+// ---------- ACLED ----------
+async function acledAuth(email,pass){
+  const r=await fetch('https://acleddata.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grant_type:'password',client_id:'acled',username:email,password:pass}),signal:AbortSignal.timeout(30000)});
+  if(!r.ok) throw new Error(`OAuth ${r.status}: ${(await r.text()).slice(0,120)}`);
+  return r.json();
+}
+async function acledQuery(token,from,to,type,country){
+  const p=new URLSearchParams({event_type:type, event_date:`${from}|${to}`,event_date_where:'BETWEEN',limit:'1000',_format:'json',offset:'0'});
+  if(country&&country!=='all') p.set('country',country);
+  const r=await fetch(`https://acleddata.com/api/acled/read?${p}`,{headers:{Accept:'application/json',Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(30000)});
+  if(!r.ok) throw new Error(`read ${r.status}: ${(await r.text()).slice(0,120)}`);
+  const j=await r.json(); return j.data||[];
+}
+async function collectAcled(){
+  const u=$('#acUser').value.trim(), p=$('#acPass').value;
+  const from=$('#acFrom').value, to=$('#acTo').value;
+  if(!u||!p) return alert('填 ACLED_EMAIL/密码');
+  if(!from||!to) return alert('选日期区间');
+  $('#acLog').style.display='block'; $('#acLog').innerHTML='';
+  log('acLog','acc','正在 OAuth 登录 ACLED…');
+  let tok;
+  try{ const j=await acledAuth(u,p); tok=j.access_token; log('acLog','ok',`✓ 取得 token（expire 约 24h）`);
+    const ev=await acledQuery(tok,from,to,$('#acType').value.trim(),$('#acCountry').value.trim());
+    save('acResult',{events:ev,from,to,ts:Date.now(),email:u});
+    log('acLog','ok',`✓ 取得 ${ev.length} 条事件`);
+    $('#acCurl').style.display='block';
+    $('#acCurl').textContent=`# 登录 + 分页拉全量（在联网机器执行，TOKEN 有效期约 24h）\nTOKEN=$(curl -fsSL -X POST https://acleddata.com/oauth/token -H 'Content-Type: application/json' -d '{'"grant_type":"password","client_id":"acled","username":"${u}","password":"${p}""}' | jq -r .access_token)\nOFFSET=0\nwhile :; do\n  R=$(curl -fsSL "https://acleddata.com/api/acled/read?event_type=${$('#acType').value.trim()}&event_date=${from}%7C${to}&event_date_where=BETWEEN&limit=1000&offset=\$OFFSET&_format=json" -H "Authorization: Bearer \$TOKEN"\n  N=$(echo "\$R" | jq '.data | length' 2>/dev/null || echo 0)\n  [ "\$N" -eq 0 ] && break\n  echo "\$R" | jq -s '.[].data' >> acled_batch_\$OFFSET.json\n  OFFSET=$((OFFSET+1000))\n  [ "\$OFFSET" -gt 20000 ] && echo "offset 上限 20000（免费档常见）" && break\n  sleep 2\ndone\necho "完成：" && ls -la acled_batch_*.json 2>/dev/null`;
+  }catch(e){ log('acLog','bad',`✗ 失败：${e.message}`);
+    $('#acCurl').style.display='block';
+    $('#acCurl').textContent=`# 浏览器 CORS 被拦？走 curl：\nTOKEN=$(curl -fsSL -X POST https://acleddata.com/oauth/token -H 'Content-Type: application/json' -d '{'"grant_type":"password","client_id":"acled","username":"${u}","password":"${p}""}' | jq -r .access_token)\ncurl -fsSL "https://acleddata.com/api/acled/read?event_date=${from}%7C${to}&event_date_where=BETWEEN&limit=500&_format=json" -H "Authorization: Bearer \$TOKEN" -o acled_sample.json && echo "OK acled_sample.json"`;
+  }
+  updatePackSummary();
+}
+$('#btnAcled').onclick=async()=>{const b=$('#btnAcled'); b.disabled=true; await collectAcled(); b.disabled=false;};
+$('#dlAcled').onclick=()=>{const d=load('acResult'); if(!d)return alert('先登录采样'); download(`acled_${d.from}_${d.to}.json`,d);};
+$('#copyAcledCurl').onclick=()=>copyText($('#acCurl').textContent||'先登录','已复制 ACLED curl 命令');
+
+// ---------- 汇总打包 ----------
+function pack(){
+  const feeds=load('feedResult')||{out:[],curlAlt:[]};
+  const gd=load('gdResult'); const fred=load('fredResult'); const ac=load('acResult');
+  const packData={
+    generatedAt:new Date().toISOString(), tool:'worldmonitor-offline-dataloader/1.0',
+    feeds:{captured:feeds.out, curlFallback:feeds.curlAlt},
+    gdelt:gd, fred, acled:ac,
+  };
+  const n=feeds.out.length+(gd?gd.files.length:0)+(fred?fred.items.length:0)+(ac?ac.events.length:0);
+  download('worldmonitor-offline-pack.json',packData);
+  $('#packSummary').textContent=`已打包：feeds ${feeds.out.length} 个 / GDELT ${gd?gd.files.length:0} 文件 / FRED ${fred?fred.items.length:0} 序列 / ACLED ${ac?ac.events.length:0} 事件 = 共 ${n} 项数据点`;
+  log('feedLog','acc','📦 已生成 worldmonitor-offline-pack.json');
+}
+function updatePackSummary(){
+  const feeds=load('feedResult')||{out:[]}; const gd=load('gdResult'); const fred=load('fredResult'); const ac=load('acResult');
+  $('#packSummary').textContent=
+    `feeds: ${feeds.out.length} 个已采 + ${feeds.curlAlt.length} 个走curl | `+
+    `GDELT: ${gd?gd.files.length:0} 文件 | FRED: ${fred?fred.items.length:0} 序列 | ACLED: ${ac?ac.events.length:0} 事件`;
+}
+$('#btnPack').onclick=pack;
+$('#packClear').onclick=()=>{Object.keys(localStorage).filter(k=>k.startsWith(LS)).forEach(k=>localStorage.removeItem(k)); location.reload();};
+
+// ---------- 默认日期 ----------
+(function defaults(){
+  const now=new Date(); const iso=(d)=>d.toISOString().slice(0,10);
+  const back=(n)=>{const d=new Date(); d.setDate(d.getDate()-n); return d};
+  $('#gdFrom').value=iso(back(1)); $('#gdTo').value=iso(now);
+  $('#fredFrom').value=iso(back(30)); $('#fredTo').value=iso(now);
+  $('#acFrom').value=iso(back(7)); $('#acTo').value=iso(now);
+  renderFeeds();
+})();
+</script>
+</body>
+</html>

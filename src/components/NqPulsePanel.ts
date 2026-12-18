@@ -10,6 +10,7 @@ import {
   nqPulseAsOfLabel,
   orderNqPulseRows,
 } from './nq-pulse-content';
+import { t } from '@/services/i18n';
 
 export const NQ_PULSE_REQUEST_TIMEOUT_MS = 15_000;
 
@@ -19,7 +20,7 @@ export class NqPulsePanel extends Panel {
   constructor() {
     super({
       id: 'nq-pulse',
-      title: 'NQ Pulse',
+      title: t('panels.nqPulse'),
       showCount: false,
       infoTooltip: NQ_PULSE_DISCLOSURE,
     });

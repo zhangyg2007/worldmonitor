@@ -32,6 +32,7 @@ export const SUPPORTED_VARIANTS = new Set([
   'energy',
   'happy',
   'security',
+  'chinese-commercial',
 ]);
 
 const DESKTOP_ASSET_IDENTIFIER = 'worldmonitor';

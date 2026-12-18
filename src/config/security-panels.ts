@@ -1,5 +1,15 @@
 // security-panels: A 专属面板元数据
-// 5 套制裁名单 (OFAC/EU/UN/UK/MOFCOM) + 后续 W4-W6 接真后端
+// 5 套制裁名单 (OFAC/EU/UN/UK/MOFCOM)
+//
+// count 的语义:
+//   number → 真数据命中数（运行时由 services/sanctions-pressure.ts 填入）
+//   null   → 该名单在本部署没有数据源，界面显示 "—"，不再显示写死的假数字
+//
+// 真实数据源现状（scripts/seed-sanctions-pressure.mjs 抓取的上游名单）:
+//   ofac  → OFAC SDN + OFAC CONSOLIDATED（美国）→ 有真数据
+//   eu / un / uk / mofcom → 上游没有对应抓取器 → 无数据源
+// 加拿大 SEMA 有真数据（services/sanctions-pressure.ts 的 semaCount），但它不在
+// 这 5 套名单的产品定义里，所以不占用名单位。
 
 export type SanctionsSource = 'ofac' | 'eu' | 'un' | 'uk' | 'mofcom';
 
@@ -7,16 +17,17 @@ export interface SanctionsListMeta {
   id: SanctionsSource;
   labelZh: string;
   labelEn: string;
-  count: number;       // mock 命中数
+  /** 命中数；null = 本部署无此名单的数据源（界面显示 "—"） */
+  count: number | null;
   color: string;
 }
 
 export const SANCTIONS_LISTS: SanctionsListMeta[] = [
-  { id: 'ofac',   labelZh: 'OFAC (美国)',   labelEn: 'OFAC',    count: 1247, color: '#1f77b4' },
-  { id: 'eu',     labelZh: '欧盟',          labelEn: 'EU',      count: 892,  color: '#ff7f0e' },
-  { id: 'un',     labelZh: '联合国',        labelEn: 'UN',      count: 654,  color: '#2ca02c' },
-  { id: 'uk',     labelZh: '英国',          labelEn: 'UK',      count: 423,  color: '#d62728' },
-  { id: 'mofcom', labelZh: 'MOFCOM (中国)', labelEn: 'MOFCOM',  count: 318,  color: '#9467bd' },
+  { id: 'ofac',   labelZh: 'OFAC (美国)',   labelEn: 'OFAC',    count: null, color: '#1f77b4' },
+  { id: 'eu',     labelZh: '欧盟',          labelEn: 'EU',      count: null, color: '#ff7f0e' },
+  { id: 'un',     labelZh: '联合国',        labelEn: 'UN',      count: null, color: '#2ca02c' },
+  { id: 'uk',     labelZh: '英国',          labelEn: 'UK',      count: null, color: '#d62728' },
+  { id: 'mofcom', labelZh: 'MOFCOM (中国)', labelEn: 'MOFCOM',  count: null, color: '#9467bd' },
 ];
 
 export const SANCTIONS_IDS: SanctionsSource[] = SANCTIONS_LISTS.map(s => s.id);

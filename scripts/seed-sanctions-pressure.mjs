@@ -672,8 +672,12 @@ runSeed('sanctions', 'pressure', CANONICAL_KEY, fetchSanctionsPressure, {
   // The bounded direct/proxy/signed recovery ladder can spend about 7 minutes
   // across both serial XML sources, plus the SEMA XML. Keep its fetch deadline
   // explicit and the lock alive longer so a slow recovery cannot race a second run.
-  lockTtlMs: 660_000,
-  fetchPhaseTimeoutMs: 540_000,
+  // Both budgets are overridable: this host pulls the OFAC XML at ~12 KB/s, so
+  // the default 9-minute fetch deadline expires before a large list arrives.
+  // SANCTIONS_FETCH_PHASE_TIMEOUT_MS raises the deadline, and
+  // SANCTIONS_LOCK_TTL_MS keeps the lock alive across it.
+  lockTtlMs: Number(process.env.SANCTIONS_LOCK_TTL_MS) || 660_000,
+  fetchPhaseTimeoutMs: Number(process.env.SANCTIONS_FETCH_PHASE_TIMEOUT_MS) || 540_000,
   validateFn: validate,
   sourceVersion: SANCTIONS_SOURCE_VERSION,
   recordCount: (data) => data.totalCount ?? 0,

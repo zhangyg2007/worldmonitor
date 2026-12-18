@@ -11,6 +11,7 @@ import {
   type TimeSeriesPoint,
 } from '@/services/news-market-correlation';
 import { escapeHtml, unsafeRawHtml } from '@/utils/sanitize';
+import { t } from '@/services/i18n';
 
 const MARKET_OPTIONS = [
   { symbol: '^GSPC', label: 'S&P 500' },
@@ -165,7 +166,7 @@ export class NewsMarketCorrelationPanel extends Panel {
   constructor() {
     super({
       id: 'news-market-correlation',
-      title: 'News ↔ Markets',
+      title: t('panels.newsMarketCorrelation'),
       showCount: false,
       className: 'panel-wide',
       defaultRowSpan: 2,

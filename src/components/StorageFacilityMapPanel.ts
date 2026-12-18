@@ -20,6 +20,7 @@ import {
 } from '@/shared/storage-facility-registry-store';
 import { SupplyChainServiceClient } from '@/services/generated-rpc-clients';
 import { bindActivationKeys } from '@/utils/activation';
+import { t } from '@/services/i18n';
 
 const getSupplyChainClient = createLazyClient(() => new SupplyChainServiceClient(getRpcBaseUrl(), {
   fetch: rpcFetch,
@@ -180,7 +181,7 @@ export class StorageFacilityMapPanel extends Panel {
   constructor() {
     super({
       id: 'storage-facility-map',
-      title: 'Strategic Storage Atlas',
+      title: t('panels.storageFacilityMap'),
       defaultRowSpan: 2,
       infoTooltip:
         'Curated registry of strategic storage assets — underground gas storage, strategic ' +

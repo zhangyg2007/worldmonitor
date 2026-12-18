@@ -8,6 +8,7 @@ import { dataFreshness } from './data-freshness';
 import { ingestHeadlines } from './trending-keywords';
 import { getCurrentLanguage } from './i18n';
 import { filterFeedsByLanguage } from './feed-language';
+import { isFeedUnreachable } from '@/config/rss-unreachable';
 import { parseFeedDate, effectivePubDateMs } from './feed-date';
 import { canQueueAiClassification, AI_CLASSIFY_MAX_PER_FEED } from './ai-classify-queue';
 import { mlWorker } from './ml-worker';
@@ -281,6 +282,10 @@ export async function fetchFeed(feed: Feed, options: FetchFeedOptions = {}): Pro
     }
 
     if (!url) throw new Error(`No URL found for feed ${feed.name}`);
+
+    // Build-time kill switch (RSS_DROP_UNREACHABLE): skip feeds pointing at
+    // hosts this deployment cannot reach, instead of burning proxy timeouts.
+    if (isFeedUnreachable(url)) return [];
 
     const response = await fetchWithProxy(url, signal ? { signal } : {});
     throwIfAborted(signal);

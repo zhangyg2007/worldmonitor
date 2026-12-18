@@ -1,5 +1,5 @@
 import { SITE_VARIANT } from '@/config';
-import { h } from '@/utils/dom-utils'; // kept for Panel base class compat
+import { h } from '@/utils/dom-utils';
 
 export type StatusLevel = 'ok' | 'warning' | 'error' | 'disabled';
 
@@ -59,19 +59,10 @@ export interface DigestCoverageSummary {
   missingCategories: string[];
 }
 
-const DIGEST_COVERAGE_EXPLANATIONS: Record<DigestCoverageSummary['state'], string> = {
-  complete: 'every configured category was covered in this cycle',
-  partial: 'some categories had no completed feed in this cycle',
-  stale: 'older accepted content is being served after a failed rebuild',
-  unavailable: 'no digest content could be served',
-  unknown: 'the digest did not report coverage',
-};
-
 export class StatusPanel extends Panel {
   private feeds: Map<string, FeedStatus> = new Map();
   private apis: Map<string, ApiStatus> = new Map();
   private digestCoverage: DigestCoverageSummary | null = null;
-  private digestCoverageRow: HTMLElement | null = null;
   private allowedFeeds!: Set<string>;
   private allowedApis!: Set<string>;
   public onUpdate: (() => void) | null = null;
@@ -108,37 +99,6 @@ export class StatusPanel extends Panel {
    */
   public updateDigestCoverage(coverage: DigestCoverageSummary): void {
     this.digestCoverage = coverage;
-    const explanation = DIGEST_COVERAGE_EXPLANATIONS[coverage.state];
-    const missing = coverage.missingCategories.length > 0
-      ? ` (no completed feed: ${coverage.missingCategories.slice(0, 4).join(', ')}${coverage.missingCategories.length > 4 ? ', …' : ''})`
-      : '';
-    const text = coverage.state === 'unavailable' || coverage.state === 'unknown'
-      ? `Digest coverage: ${coverage.state} — ${explanation}`
-      : `Digest coverage: ${coverage.state} — ${coverage.publisherCount} publishers, ${coverage.itemsServed} items, feeds ${coverage.feedsCompleted}/${coverage.feedsTotal}, categories ${coverage.categoriesCompleted}/${coverage.categoriesTotal}${missing} (${explanation})`;
-    if (!this.digestCoverageRow) {
-      this.digestCoverageRow = h('div', {
-        className: 'digest-coverage-row',
-        role: 'status',
-        'aria-live': 'polite',
-        'aria-label': 'Digest coverage status',
-      });
-      this.element.appendChild(this.digestCoverageRow);
-    }
-    this.ensureCoverageRowMounted();
-    this.digestCoverageRow.textContent = text;
-  }
-
-  /**
-   * Nothing else mounts this panel — it is otherwise a write-only data sink
-   * (no getElement() callers), so the row must reach the document from here
-   * or it renders into a detached node no user or screen reader can see.
-   * The site footer always exists by the first digest load (layout Phase 1
-   * precedes data loading), so a missing footer only means a non-dashboard
-   * document; the row then stays detached rather than throwing.
-   */
-  private ensureCoverageRowMounted(): void {
-    if (this.element.isConnected) return;
-    document.querySelector('.site-footer')?.appendChild(this.element);
   }
 
   public getDigestCoverage(): DigestCoverageSummary | null {

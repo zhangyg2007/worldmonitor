@@ -5,6 +5,7 @@ import { enqueueSentryCall } from '@/bootstrap/sentry-defer';
 import { resolveLanguageTag } from '@/shared/language-tags';
 import { readQueryLanguage, stripQueryLanguage } from '@/utils/i18n-url';
 import { LatestRequestGuard } from '@/utils/latest-request-guard';
+import { SITE_VARIANT } from '@/config/variant';
 
 // Keep only first-paint English strings in the entry chunk. The full English
 // dictionary is loaded through localeModules so it can split like other locales.
@@ -181,6 +182,21 @@ export async function initI18n(): Promise<void> {
     },
     cacheUserLanguage: () => { /* writes go through explicit changeLanguage() */ },
   });
+  // C.3 chinese-commercial: the monitor is a Chinese commercial/finance
+  // product, so when nothing more explicit was chosen the language resolves
+  // to Simplified Chinese. It sits LAST in the detection order — wmQuery
+  // (?lang=) and wmExplicit (Settings → Language) still win — and it
+  // consults SITE_VARIANT lazily so the module stays importable in node.
+  detector.addDetector({
+    name: 'wmVariantDefault',
+    lookup: () => {
+      try {
+        if (SITE_VARIANT === 'chinese-commercial') return 'zh';
+      } catch { /* no window in node tests */ }
+      return undefined;
+    },
+    cacheUserLanguage: () => { /* variant default is not a user choice */ },
+  });
 
   await i18next
     .use(detector)
@@ -196,7 +212,7 @@ export async function initI18n(): Promise<void> {
         escapeValue: false, // not needed for these simple strings
       },
       detection: {
-        order: ['wmQuery', 'wmExplicit', 'navigator'],
+        order: ['wmQuery', 'wmExplicit', 'wmVariantDefault', 'navigator'],
         caches: [], // never auto-write — only changeLanguage() persists
       },
     });

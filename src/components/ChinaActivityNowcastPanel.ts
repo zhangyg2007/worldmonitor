@@ -3,6 +3,7 @@ import { getChinaActivityNowcastData } from '@/services/china-activity-nowcast';
 import { unsafeRawHtml } from '@/utils/sanitize';
 import type { ChinaActivityNowcastResponse } from '../../shared/china-activity-nowcast';
 import { renderChinaActivityNowcastView } from './china-activity-nowcast-view';
+import { t } from '@/services/i18n';
 
 export class ChinaActivityNowcastPanel extends Panel {
   private response: ChinaActivityNowcastResponse | null = null;
@@ -10,7 +11,7 @@ export class ChinaActivityNowcastPanel extends Panel {
   constructor() {
     super({
       id: 'china-activity-nowcast',
-      title: 'China Activity Nowcast',
+      title: t('panels.chinaActivityNowcast'),
       className: 'panel-wide',
       defaultRowSpan: 2,
       infoTooltip: 'A deterministic directional comparison of revision-aware official activity and reviewed proxy families. Missing and stale inputs are excluded; this is not a replacement GDP estimate.',
