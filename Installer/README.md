@@ -2,7 +2,13 @@
 
 > 版本 **2.10.0-zh** · 构建镜像 `363174fe5f07` · 含 C 方案（RSS 不可达源 kill-switch）+ 中文商务面板 + 背调报告引擎 + RAG 向量检索
 > 适用平台: **Linux (amd64) · macOS (amd64) · Windows (amd64, Docker Desktop)**
-> 完全离线: 6 个容器镜像全部 `docker save` 在本包, 装机机 **无需外网** 即可启动整套栈
+> 完全离线: 7 个容器镜像 `docker save` 成本地 tar, 装机机 **无需外网** 即可启动整套栈
+>
+> ⚠ **git clone 用户注意**: `images/` 中 5 个 tar 超过 GitHub **100MB 单文件上限**,
+> 故 **不入库** (见 .gitignore)。仓库里只保留 2 个小 tar + 完整构建脚本。
+> `git clone` 后需先用 `bash build-offline-images.sh` 在有镜像的构建机上补齐 5 个大 tar
+> (脚本只做 `docker save`, 不联网拉镜像), 再跑 `install/install.sh`。
+> 本机 (构建机) 的 `Installer/images/` 是完整的, 可直接一键迁移。
 
 ---
 
@@ -14,6 +20,7 @@ Installer/
 ├── .env.example                 # 全量环境变量模板(86 变量, 密钥占位化, 无真实密钥)
 ├── MANIFEST.json                # 版本清单: 镜像 digest, 文件大小, 服务端口
 ├── images/                      # 7 个 docker 镜像 tar (amd64, 共 ~790 MB)
+│                                #   ⚠ 5 个 >100MB 的不入 git; 用 build-offline-images.sh 重生成
 │   ├── wm-worldmonitor-2.10.0-zh-linux-amd64.tar     (145 MB, 主应用 :3000)
 │   ├── wm-ais-relay-2.10.0-zh-linux-amd64.tar        (105 MB, RSS/GNews/LLM 反代 :3004)
 │   ├── wm-redis-rest-2.10.0-zh-linux-amd64.tar       (61 MB, redis REST API :8079)
@@ -27,9 +34,10 @@ Installer/
 │   └── sql/
 │       ├── wm-source.sql             # 源库全量 dump (wm 库/wm schema/6 表/78k 新闻, 32 MB, initdb 自动灌入)
 │       └── wm-vector.sql             # 向量库 dump (company_embeddings 34 行, 483 KB, initdb 自动灌入)
-└── install/
-    ├── install.sh               # bash 一键安装/启停/清理 (Linux/macOS)
-    └── install.ps1              # PowerShell 一键安装/启停/清理 (Windows)
+├── install/
+│   ├── install.sh               # bash 一键安装/启停/清理 (Linux/macOS)
+│   └── install.ps1              # PowerShell 一键安装/启停/清理 (Windows)
+└── build-offline-images.sh      # 重生成 7 个镜像 tar (docker save, 无需联网)
 ```
 
 ## 2. 架构总览
